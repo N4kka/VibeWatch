@@ -159,6 +159,10 @@ class AppState: ObservableObject {
             Task {
                 await self?.checkForRequiredUpdate()
 
+                // Not behind the full sync's two-minute throttle: the inbox count is cheap, and
+                // the store ignores the call when nobody is signed in.
+                Task { @MainActor in await NotificationInboxStore.shared.refresh() }
+
                 // CRITICAL: Sync user data when returning to foreground
                 await self?.performSyncOnForegroundResume()
 
@@ -194,6 +198,9 @@ class AppState: ObservableObject {
         }
 
         Logger.info("[AppState] Performing full sync on app launch...")
+
+        // The first compatible launch activates the inbox; it does not wait for the full sync.
+        Task { await NotificationInboxStore.shared.start() }
 
         // Sync gamification state first (XP, level, streak, badges)
         await GamificationService.shared.loadUserState(userId: userId)

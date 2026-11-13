@@ -102,6 +102,8 @@ class AppDelegate: NSObject, UIApplicationDelegate, @MainActor UNUserNotificatio
         // Print full message.
         Logger.debug("[AppDelegate] willPresent notification userInfo: \(userInfo)")
 
+        Task { await NotificationInboxStore.shared.refresh() }
+
         // Change this to your preferred presentation option
         completionHandler([[.banner, .sound, .badge, .list]])
     }

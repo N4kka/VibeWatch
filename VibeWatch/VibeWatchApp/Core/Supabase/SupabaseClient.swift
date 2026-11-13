@@ -582,6 +582,17 @@ class SupabaseService: ObservableObject {
         return PublicProfileDetail(json: json)
     }
 
+    /// The same public profile by stable id, through the same visibility and block checks.
+    func publicProfile(userId: UUID) async throws -> PublicProfileDetail? {
+        let data = try await callRPC(
+            function: "get_public_profile_by_id", payload: ["p_user_id": userId.uuidString.lowercased()])
+        guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            throw SupabaseError.unexpectedResponse(
+                body: String(data: data.prefix(300), encoding: .utf8) ?? "<non-UTF8>")
+        }
+        return PublicProfileDetail(json: json)
+    }
+
     /// Le stats di base di §9.3, calcolate dal server (§13.7): il client non somma niente.
     /// Una risposta illeggibile è un errore, mai un pannello di zeri.
     func myStats() async throws -> UserStats {
@@ -730,7 +741,7 @@ class SupabaseService: ObservableObject {
         return report
     }
 
-    private func callRPC(function: String, payload: [String: Any]) async throws -> Data {
+    func callRPC(function: String, payload: [String: Any]) async throws -> Data {
         guard let baseURL = URL(string: Config.supabaseURL) else {
             throw SupabaseError.notConfigured
         }
@@ -1566,6 +1577,23 @@ extension SupabaseService {
                 p_limit: limit,
                 p_after: after.map { cursorFormatter.string(from: $0.0) },
                 p_after_id: after.map { $0.1.uuidString.lowercased() }))
+            .execute()
+            .value
+        return rows
+    }
+
+    /// A targeted comment and, for a reply, its top-level parent, under the thread's own gates.
+    /// Bounded: never pages through the comments that precede it.
+    func fetchActivityCommentAnchor(activityId: UUID, commentId: UUID) async throws -> [ActivityCommentRow] {
+        guard let client else { throw SupabaseError.notConfigured }
+        struct Params: Encodable {
+            let p_activity_id: String
+            let p_comment_id: String
+        }
+        let rows: [ActivityCommentRow] = try await client
+            .rpc("get_activity_comment_anchor", params: Params(
+                p_activity_id: activityId.uuidString.lowercased(),
+                p_comment_id: commentId.uuidString.lowercased()))
             .execute()
             .value
         return rows

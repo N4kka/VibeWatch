@@ -272,8 +272,31 @@ verification.
 
 VERIFIED: local inspection; Supabase function metadata accessible; local/remote
 migration IDs match through `20261113120000`.
-UNKNOWN: live definition/deployed-source equality and real-device delivery.
-No implementation build/test or production data change has been performed.
+
+Implementation status (2026-11-13, branch `feature/notification-inbox`): work
+packages 1–6 are implemented locally. Nothing is deployed; no production data
+was written.
+
+- Preflight (read only): a schema-only dump of the live `public` schema matched
+  local source for every function the inbox touches (social notify triggers,
+  `notifications_retention_sweep`, `get_public_profile`, `activity_interaction_gate`,
+  comment/like RPCs, `get_activity_feed`), the `notifications` and
+  `user_notification_preferences` tables, their triggers, policies and grants.
+  Unrelated drift exists (`apply_mutations` and others) and was not touched.
+  Deployed Edge Function source was not downloaded or compared.
+- Backend: migration `20261113150000_notification_inbox.sql`, harness test
+  `supabase/tests/notification_inbox_test.sql` plus a two-session concurrency
+  check in `run.sh`. Dispatcher, streak and import producers carry additive
+  inbox fields; legacy payload fields are unchanged.
+- Legacy queue grants: no iOS or web caller reads or writes `notifications`
+  directly. The broad client UPDATE/DELETE grants were left unchanged because
+  older App Store builds cannot be audited; tightening them is a follow-up.
+- iOS: SQLite migration 18, store, RPC repository, inbox UI, bell and avatar
+  dot, preferences, navigation, targeted comments, post-detail like action,
+  analytics and 20 languages.
+
+UNKNOWN: real-device delivery, deployed-source equality and the production
+behaviour of the backfill. Rollout (section 7) still needs explicit approval.
 
 The named `notification-system` is a live Herdr agent, not an OpenCode subagent
 profile. Verified idle in pane `w0:p4`, tab `w0:t4` ("Notification system
