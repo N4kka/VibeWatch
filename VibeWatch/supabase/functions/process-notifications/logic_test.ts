@@ -3,6 +3,7 @@ import {
   capFor,
   DEFAULT_DAILY_PUSH_CAP,
   digestPayload,
+  inboxData,
   isInQuietHours,
   NotificationPreferences,
   NotificationRow,
@@ -189,4 +190,32 @@ Deno.test('le notifiche social vanno al feed, quelle senza media alla home', () 
 Deno.test('un media_type sconosciuto non inventa una rotta', () => {
   const payload = payloadForNotification(row({ media_id: 7, media_type: 'person' }), 'en')
   assertEquals(webLink(payload, 'https://example.test'), 'https://example.test/discover')
+})
+
+Deno.test('a single push names its inbox item and the revision it represents', () => {
+  const payload = payloadForNotification(
+    row({ inbox_item_id: 'item-1', inbox_revision: 7, thread_id: 'social:abc' }), 'en')
+  assertEquals(inboxData(payload), {
+    inbox_version: '1',
+    inbox_item_id: 'item-1',
+    inbox_revision: '7',
+  })
+  assertEquals(payload.dataId, 'row-1')
+  assertEquals(payload.threadId, 'social:abc')
+})
+
+Deno.test('a row without an inbox item keeps only the version marker', () => {
+  assertEquals(inboxData(payloadForNotification(row(), 'en')), { inbox_version: '1' })
+})
+
+Deno.test('a digest opens the inbox and never names one of its rows as the target', () => {
+  const rows = [
+    row({ id: 'a', notification_type: 'activity_liked', inbox_item_id: 'item-a', inbox_revision: 3 }),
+    row({ id: 'b', notification_type: 'activity_liked', inbox_item_id: 'item-b', inbox_revision: 4 }),
+  ]
+  const payload = digestPayload('user-1', rows, 'en')
+  assertEquals(inboxData(payload), { inbox_version: '1', destination: 'inbox' })
+  // Legacy clients still recognise the digest by its thread and keep their old fallback.
+  assertEquals(payload.threadId, 'digest')
+  assertEquals(payload.dataId, 'a')
 })

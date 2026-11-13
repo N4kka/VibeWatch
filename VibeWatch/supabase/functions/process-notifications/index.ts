@@ -8,6 +8,7 @@ import {
   capFor,
   classifyFcmError,
   digestPayload,
+  inboxData,
   isInQuietHours,
   localizedCopy,
   NotificationPreferences,
@@ -144,6 +145,7 @@ async function sendPush(
           // vorrebbe dire frugare nel dizionario di sistema: si dichiara nei data, dove il
           // client legge già tutto il resto.
           thread_id: String(payload.threadId ?? ''),
+          ...inboxData(payload),
         },
         // Lo stesso contenuto, due involucri. Il ramo apns resta identico a com'era: il
         // web si aggiunge accanto, non al posto. Un browser non ha ne' badge ne'

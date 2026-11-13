@@ -38,6 +38,28 @@ export type PushPayload = {
   category: string
   threadId: string
   collapseId: string
+  // Inbox-compatible clients only; legacy iOS and web keep reading the fields above.
+  inboxItemId?: string | null
+  inboxRevision?: number | string | null
+  destination?: 'inbox'
+}
+
+/** Payload version understood by inbox-compatible clients. */
+export const INBOX_PAYLOAD_VERSION = '1'
+
+/**
+ * The additive data keys for inbox-compatible clients. A single push names the item and the
+ * revision it represents, so opening it never acknowledges later activity; a digest names no
+ * item and only asks to open the inbox.
+ */
+export function inboxData(payload: PushPayload): Record<string, string> {
+  const data: Record<string, string> = { inbox_version: INBOX_PAYLOAD_VERSION }
+  if (payload.destination) data.destination = payload.destination
+  if (payload.inboxItemId && payload.inboxRevision !== null && payload.inboxRevision !== undefined) {
+    data.inbox_item_id = payload.inboxItemId
+    data.inbox_revision = String(payload.inboxRevision)
+  }
+  return data
 }
 
 // The three types whose budget is counted separately.
@@ -153,6 +175,8 @@ export function payloadForNotification(
     category: notification.category ?? notification.notification_type,
     threadId: notification.thread_id ?? notification.notification_type,
     collapseId: `${notification.notification_type}:${notification.media_type ?? 'none'}:${notification.media_id ?? notification.id}`,
+    inboxItemId: notification.inbox_item_id ?? null,
+    inboxRevision: notification.inbox_revision ?? null,
   }
 }
 
@@ -225,5 +249,6 @@ export function digestPayload(
     category: 'digest',
     threadId: 'digest',
     collapseId: `digest:${userId}`,
+    destination: 'inbox',
   }
 }
