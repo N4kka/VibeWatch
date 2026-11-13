@@ -6,6 +6,7 @@ struct AppHeaderView: View {
     let avatarURL: String?
 
     @ObservedObject private var gamificationService = GamificationService.shared
+    @ObservedObject private var inbox = NotificationInboxStore.shared
     @State private var showGamificationProgress = false
 
     var body: some View {
@@ -64,24 +65,19 @@ struct AppHeaderView: View {
                 )
 
                 Button(action: onProfileTap) {
-                    if let avatarURL = avatarURL, let url = URL(string: avatarURL) {
-                        CachedAsyncImage(url: url, maxPixelSize: 120) { image in
-                            image
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 32, height: 32)
-                                .clipShape(Circle())
-                        } placeholder: {
-                            Image(systemName: "person.circle.fill")
-                                .font(.system(size: 32))
-                                .foregroundColor(.theme.textSecondary)
+                    avatar
+                        .overlay(alignment: .topTrailing) {
+                            if hasUnread {
+                                Circle()
+                                    .fill(Color.theme.accentOrange)
+                                    .frame(width: 10, height: 10)
+                                    .overlay(Circle().stroke(Color.theme.navigationBackground, lineWidth: 2))
+                                    .offset(x: 2, y: -2)
+                            }
                         }
-                    } else {
-                        Image(systemName: "person.circle.fill")
-                            .font(.system(size: 32))
-                            .foregroundColor(.theme.textSecondary)
-                    }
                 }
+                .accessibilityLabel(Text("tab.profile".localized))
+                .accessibilityValue(hasUnread ? Text("inbox.a11y.hasUnread".localized) : Text(""))
             }
         }
         .padding(.horizontal, 20)
@@ -93,6 +89,29 @@ struct AppHeaderView: View {
         }
         .sheet(isPresented: $showGamificationProgress) {
             GamificationProgressView(gamificationService: gamificationService)
+        }
+    }
+
+    private var hasUnread: Bool { (inbox.unreadCount ?? 0) > 0 }
+
+    @ViewBuilder
+    private var avatar: some View {
+        if let avatarURL = avatarURL, let url = URL(string: avatarURL) {
+            CachedAsyncImage(url: url, maxPixelSize: 120) { image in
+                image
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 32, height: 32)
+                    .clipShape(Circle())
+            } placeholder: {
+                Image(systemName: "person.circle.fill")
+                    .font(.system(size: 32))
+                    .foregroundColor(.theme.textSecondary)
+            }
+        } else {
+            Image(systemName: "person.circle.fill")
+                .font(.system(size: 32))
+                .foregroundColor(.theme.textSecondary)
         }
     }
 }

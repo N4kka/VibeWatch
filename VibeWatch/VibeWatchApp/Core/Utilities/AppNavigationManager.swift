@@ -20,9 +20,22 @@ struct DeepLinkTarget: Identifiable, Equatable {
 /// SPEC v3 §9.4 — la destinazione di un link `/@{username}`.
 /// `id` è lo username: due link allo stesso profilo sono la stessa destinazione,
 /// e `sheet(item:)` non ripresenta niente.
+/// A notification names a follower by stable id instead, so a rename never redirects it.
 struct ProfileLinkTarget: Identifiable, Equatable {
-    let username: String
-    var id: String { username }
+    let username: String?
+    let userId: UUID?
+
+    init(username: String) {
+        self.username = username
+        self.userId = nil
+    }
+
+    init(userId: UUID) {
+        self.username = nil
+        self.userId = userId
+    }
+
+    var id: String { userId?.uuidString ?? username ?? "" }
 }
 
 // MARK: - ActivityLinkTarget
@@ -31,6 +44,8 @@ struct ProfileLinkTarget: Identifiable, Equatable {
 /// `id` è l'id dell'attività: due push sulla stessa card sono la stessa destinazione.
 struct ActivityLinkTarget: Identifiable, Equatable {
     let activityId: UUID
+    /// The comment a notification is about, when known: the detail opens its thread there.
+    var commentId: UUID?
     var id: UUID { activityId }
 }
 
@@ -48,6 +63,14 @@ class AppNavigationManager: ObservableObject {
     /// Social feed M3: la card da aprire dopo il tap su una push di like/commento.
     /// La osserva `MainTabView`, che la presenta come sheet.
     @Published var activityLinkTarget: ActivityLinkTarget? = nil
+
+    /// The own-account profile, presented once from `MainTabView` whichever tab asks for it.
+    @Published var isOwnProfilePresented = false
+    /// Open the notification inbox as soon as the own profile is on screen.
+    @Published var opensInboxInProfile = false
+    @Published var isGamificationProgressPresented = false
+    /// A post to show in Social once the own profile has finished closing.
+    private var postAfterProfileDismissal: ActivityLinkTarget?
 
     @Published var deepLinkTarget: DeepLinkTarget? = nil {
         didSet {
@@ -67,6 +90,15 @@ class AppNavigationManager: ObservableObject {
     func handle(userInfo: [AnyHashable: Any]) {
         Logger.debug("[AppNavigationManager] Handling userInfo for deep link: \(userInfo)")
 
+        if let inboxTarget = NotificationInboxPushTarget(userInfo: userInfo) {
+            Task { @MainActor in await openInboxPush(inboxTarget, userInfo: userInfo) }
+            return
+        }
+        routeLegacy(userInfo: userInfo)
+    }
+
+    /// Payloads from servers that predate the inbox, and the fallback when an item is unknown.
+    private func routeLegacy(userInfo: [AnyHashable: Any]) {
         // Redesign 2.0 import: il tap sulla push "Import finished" porta in home CON l'inbox
         // "Titoli da verificare" già aperto (se c'è qualcosa da gestire) — prima atterrava su
         // Discovery generica e la promessa di `import.canClose` finiva nel vuoto.
@@ -133,6 +165,79 @@ class AppNavigationManager: ObservableObject {
         } else {
             Logger.error("[AppNavigationManager] Invalid media_type value in deep link: \(mediaType)")
             NotificationCenter.default.post(name: .navigateToDiscoveryTab, object: nil)
+        }
+    }
+
+    // MARK: - Own profile and inbox
+
+    func presentOwnProfile(openingInbox: Bool = false) {
+        opensInboxInProfile = openingInbox
+        isOwnProfilePresented = true
+    }
+
+    /// Likes and comments live in Social: the own profile closes first, then Social shows the post.
+    func openPost(_ target: ActivityLinkTarget) {
+        if isOwnProfilePresented {
+            postAfterProfileDismissal = target
+            isOwnProfilePresented = false
+        } else {
+            showPost(target)
+        }
+    }
+
+    /// The own profile's `onDismiss`: presenting before the sheet is gone would be dropped.
+    func ownProfileDidDismiss() {
+        opensInboxInProfile = false
+        guard let target = postAfterProfileDismissal else { return }
+        postAfterProfileDismissal = nil
+        showPost(target)
+    }
+
+    private func showPost(_ target: ActivityLinkTarget) {
+        NotificationCenter.default.post(name: .navigateToSocialTab, object: nil)
+        activityLinkTarget = target
+    }
+
+    /// A digest opens the inbox and reads nothing. A single push reads only the revision it
+    /// represented, then opens its target with the app's root as the way back.
+    @MainActor
+    private func openInboxPush(_ push: NotificationInboxPushTarget, userInfo: [AnyHashable: Any]) async {
+        let store = NotificationInboxStore.shared
+        if push.opensInbox {
+            AnalyticsService.shared.track(.notificationInboxOpened(source: "push_digest"))
+            presentOwnProfile(openingInbox: true)
+            return
+        }
+        guard let itemId = push.itemId else { return }
+        if let revision = push.revision {
+            await store.acknowledge(itemId: itemId, revision: revision)
+        }
+        if store.item(id: itemId) == nil { await store.refresh() }
+        guard let item = store.item(id: itemId) else {
+            routeLegacy(userInfo: userInfo)
+            return
+        }
+        AnalyticsService.shared.track(.notificationInboxItemOpened(
+            notificationType: item.kindRawValue, source: "push"))
+
+        switch NotificationInboxDestination.of(item) {
+        case .media(let type, let id):
+            deepLinkTarget = DeepLinkTarget(mediaId: id, mediaType: type)
+        case .post(let activityId, let commentId):
+            openPost(ActivityLinkTarget(activityId: activityId, commentId: commentId))
+        case .follower(let followerItemId):
+            await store.hydrate([followerItemId])
+            if let actor = store.socialCards[followerItemId]?.actor {
+                profileLinkTarget = ProfileLinkTarget(userId: actor.id)
+            } else {
+                presentOwnProfile(openingInbox: true)
+            }
+        case .gamification:
+            isGamificationProgressPresented = true
+        case .importResult:
+            routeLegacy(userInfo: userInfo)
+        case .none:
+            presentOwnProfile(openingInbox: true)
         }
     }
 

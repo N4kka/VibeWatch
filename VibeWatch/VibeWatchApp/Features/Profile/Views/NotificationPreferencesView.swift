@@ -3,11 +3,15 @@ import SwiftUI
 struct NotificationPreferencesView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var notificationService = NotificationService.shared
+    @ObservedObject private var inbox = NotificationInboxStore.shared
     @State private var preferences: NotificationPreferences = NotificationPreferencesStore.load()
 
     var body: some View {
         Form {
             permissionStatusSection
+
+            // Reminders feed the inbox too, so they stay reachable without push permission.
+            remindersSection
 
             if notificationService.notificationsEnabled {
                 notificationTypesSection
@@ -33,6 +37,7 @@ struct NotificationPreferencesView: View {
         }
         .task {
             await notificationService.refreshAuthorizationStatus()
+            await inbox.refresh()
         }
     }
 
@@ -104,24 +109,43 @@ struct NotificationPreferencesView: View {
                 subtitle: "notifications.episodeAiredDesc".localized,
                 isOn: binding(for: \.enableEpisodeAired)
             )
+        } header: {
+            Text("notifications.types".localized)
+        } footer: {
+            Text("notifications.typesFooter".localized)
+                .font(.caption)
+        }
+    }
 
+    /// The account's authoritative inbox reminder choices. Each edit mirrors its push switch on
+    /// the server; until the server state is known the toggles stay disabled rather than guess.
+    private var remindersSection: some View {
+        Section {
             NotificationToggleRow(
                 icon: "arrow.counterclockwise.circle",
                 title: "notifications.continueWatching".localized,
                 subtitle: "notifications.continueWatchingDesc".localized,
-                isOn: binding(for: \.enableContinueWatching)
+                isOn: Binding(
+                    get: { inbox.settings?.continueWatching ?? false },
+                    set: { value in Task { await inbox.setContinueWatchingReminder(value) } }
+                )
             )
+            .disabled(inbox.settings == nil)
 
             NotificationToggleRow(
                 icon: "flame",
                 title: "notifications.streakReminder".localized,
                 subtitle: "notifications.streakReminderDesc".localized,
-                isOn: binding(for: \.enableStreakReminder)
+                isOn: Binding(
+                    get: { inbox.settings?.streakReminder ?? false },
+                    set: { value in Task { await inbox.setStreakReminder(value) } }
+                )
             )
+            .disabled(inbox.settings == nil)
         } header: {
-            Text("notifications.types".localized)
+            Text("notifications.reminders".localized)
         } footer: {
-            Text("notifications.typesFooter".localized)
+            Text("notifications.remindersFooter".localized)
                 .font(.caption)
         }
     }
@@ -200,6 +224,9 @@ struct NotificationPreferencesView: View {
             )
         } header: {
             Text("notifications.social".localized)
+        } footer: {
+            Text("notifications.socialFooter".localized)
+                .font(.caption)
         }
     }
 

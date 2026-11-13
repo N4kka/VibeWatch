@@ -45,7 +45,8 @@ final class PublicProfileViewModel: ObservableObject {
     @Published private(set) var isBlocked = false
     @Published private(set) var isTogglingBlock = false
 
-    let username: String
+    /// Known up front for a username link; filled in from the profile for an id lookup.
+    @Published private(set) var username: String
 
     /// L'id della lapide su cui lavora lo sblocco (il DELETE di `apply_mutations` è per id
     /// riga). Lo conosce solo il server: si memorizza qui quando lo si incontra.
@@ -115,9 +116,14 @@ final class PublicProfileViewModel: ObservableObject {
         return !isOwnProfile
     }
 
+    convenience init(userId: UUID) {
+        self.init(username: "", load: { _ in try await SupabaseService.shared.publicProfile(userId: userId) })
+    }
+
     func loadProfile() async {
         do {
             if let detail = try await load(username) {
+                username = detail.profile.username
                 phase = .loaded(detail)
                 // Best effort: un profilo bloccato di norma non arriva fin qui (il server lo
                 // nasconde), quindi un errore su questa lettura non deve costare la schermata —

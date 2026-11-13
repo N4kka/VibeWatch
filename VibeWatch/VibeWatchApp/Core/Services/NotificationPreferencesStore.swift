@@ -58,7 +58,6 @@ enum NotificationPreferencesStore {
         prefs.enableNewAvailability = bool("enableNewAvailability", default: true)
         prefs.enableNewRelease = bool("enableNewRelease", default: true)
         prefs.enableEpisodeAired = bool("enableEpisodeAired", default: true)
-        prefs.enableContinueWatching = bool("enableContinueWatching", default: true)
         prefs.enableNewFollower = bool("enableNewFollower", default: true)
         prefs.enableActivityLiked = bool("enableActivityLiked", default: true)
         prefs.enableActivityCommented = bool("enableActivityCommented", default: true)

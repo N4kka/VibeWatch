@@ -271,7 +271,7 @@ struct MainTabView: View {
         // (per il titolo) e una porta esplicita — lo swipe non si vede (lezione del diario).
         .sheet(item: $navigationManager.profileLinkTarget) { target in
             NavigationStack {
-                PublicProfileView(username: target.username)
+                PublicProfileView(target: target)
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
                             Button { navigationManager.clearProfileLinkTarget() } label: {
@@ -288,7 +288,17 @@ struct MainTabView: View {
         .sheet(item: $navigationManager.activityLinkTarget) { target in
             ActivityCardDetailView(
                 activityId: target.activityId,
+                targetCommentId: target.commentId,
                 onClose: { navigationManager.clearActivityLinkTarget() })
+        }
+        // One own-profile sheet for every tab, so leaving it for a social post is one dismissal
+        // whose completion Social can wait for.
+        .sheet(isPresented: $navigationManager.isOwnProfilePresented,
+               onDismiss: { navigationManager.ownProfileDidDismiss() }) {
+            ProfileView()
+        }
+        .sheet(isPresented: $navigationManager.isGamificationProgressPresented) {
+            GamificationProgressView(gamificationService: GamificationService.shared)
         }
         .onReceive(NotificationCenter.default.publisher(for: .presentProPaywall)) { notification in
             let source = (notification.userInfo?["source"] as? String) ?? "unknown"

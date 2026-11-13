@@ -20,6 +20,8 @@ struct ActivityCommentsSheet: View {
     var onCommentCountChanged: ((Int) -> Void)? = nil
     /// Solo per analytics: il tipo della card (rated/watched/...), se chi apre il foglio lo sa.
     var analyticsActivityType: String? = nil
+    /// A notification's comment: the thread starts at its top-level comment and highlights it.
+    var targetCommentId: UUID?
 
     @Environment(\.dismiss) private var dismiss
 
@@ -39,6 +41,11 @@ struct ActivityCommentsSheet: View {
 
     /// Somma algebrica dei commenti postati/cancellati in questa sessione del foglio.
     @State private var countDelta = 0
+
+    @State private var highlightedCommentId: UUID?
+    /// The thread was opened at a target, so earlier comments are not loaded yet.
+    @State private var startsAtTarget = false
+    @State private var targetUnavailable = false
 
     /// Semina per i #Preview: il servizio vero parla con rete e SQLite.
     var previewComments: [ActivityComment]?
@@ -143,8 +150,25 @@ struct ActivityCommentsSheet: View {
     /// loro top-level. L'ordine ascendente garantisce che il padre compaia sempre prima delle
     /// figlie (una reply nasce dopo il suo padre, e le lapidi con reply vive restano nel filo).
     private var thread: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(spacing: 0) {
+                if targetUnavailable {
+                    Text("inbox.comment.unavailable".localized)
+                        .font(.system(size: 13))
+                        .foregroundColor(.theme.textSecondary)
+                        .padding(.vertical, 10)
+                }
+                if startsAtTarget {
+                    Button {
+                        Task { await loadInitial(fromStart: true) }
+                    } label: {
+                        Text("social.comments.showEarlier".localized)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.theme.accentOrange)
+                            .padding(.vertical, 12)
+                    }
+                }
                 ForEach(topLevelComments) { comment in
                     row(for: comment, isReply: false)
                     ForEach(replies(of: comment)) { reply in
@@ -170,12 +194,18 @@ struct ActivityCommentsSheet: View {
             }
             .padding(.vertical, 4)
         }
+        .task(id: highlightedCommentId) {
+            guard let highlightedCommentId else { return }
+            proxy.scrollTo(highlightedCommentId, anchor: .center)
+        }
+        }
     }
 
     private func row(for comment: ActivityComment, isReply: Bool) -> some View {
         ActivityCommentThreadRow(
             comment: comment,
             isReply: isReply,
+            isHighlighted: comment.id == highlightedCommentId,
             onLike: { Task { await toggleLike(comment) } },
             onReply: {
                 replyingTo = comment
@@ -309,8 +339,13 @@ struct ActivityCommentsSheet: View {
 
     // MARK: - Derivazioni
 
+    /// A targeted reply whose parent is hidden from the caller still shows, on its own.
     private var topLevelComments: [ActivityComment] {
-        comments.filter { $0.parentId == nil }
+        let ids = Set(comments.map(\.id))
+        return comments.filter { comment in
+            comment.parentId == nil
+                || (comment.id == highlightedCommentId && !ids.contains(comment.parentId ?? comment.id))
+        }
     }
 
     private func replies(of comment: ActivityComment) -> [ActivityComment] {
@@ -333,9 +368,14 @@ struct ActivityCommentsSheet: View {
 
     // MARK: - Azioni
 
-    private func loadInitial() async {
+    private func loadInitial(fromStart: Bool = false) async {
         isLoading = true
         errorMessage = nil
+        if !fromStart, let targetCommentId, await loadAtTarget(targetCommentId) {
+            isLoading = false
+            return
+        }
+        startsAtTarget = false
         do {
             let page = try await ActivityInteractionService.shared.comments(
                 activityId: activityId, after: nil, limit: pageSize)
@@ -348,6 +388,37 @@ struct ActivityCommentsSheet: View {
         }
         isLoading = false
     }
+
+    /// Bounded: the anchor rows plus one page from the top-level comment onwards. `false` when
+    /// the target cannot be anchored, so the thread opens from the start without a highlight.
+    private func loadAtTarget(_ targetId: UUID) async -> Bool {
+        do {
+            let anchor = try await ActivityInteractionService.shared.commentAnchor(
+                activityId: activityId, commentId: targetId)
+            guard let top = anchor.first, anchor.contains(where: { $0.id == targetId }) else {
+                targetUnavailable = true
+                return false
+            }
+            let page = try await ActivityInteractionService.shared.comments(
+                activityId: activityId,
+                after: (top.createdAt.addingTimeInterval(-0.001), Self.lowestId),
+                limit: pageSize)
+            var merged: [UUID: ActivityComment] = [:]
+            for comment in anchor + page { merged[comment.id] = comment }
+            comments = merged.values.sorted {
+                $0.createdAt != $1.createdAt ? $0.createdAt < $1.createdAt : $0.id.uuidString < $1.id.uuidString
+            }
+            hasMore = page.count >= pageSize
+            startsAtTarget = true
+            highlightedCommentId = targetId
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Sorts before every comment id, so a cursor at the parent's time includes the parent.
+    private static let lowestId = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 
     private func loadMore() async {
         // Il cursore è l'ultima riga arrivata dal SERVER: i pendenti locali appesi in coda
@@ -483,6 +554,7 @@ struct ActivityCommentsSheet: View {
 private struct ActivityCommentThreadRow: View {
     let comment: ActivityComment
     let isReply: Bool
+    var isHighlighted = false
     let onLike: () -> Void
     let onReply: () -> Void
 
@@ -565,7 +637,9 @@ private struct ActivityCommentThreadRow: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
+        .background(isHighlighted ? Color.theme.accentOrange.opacity(0.12) : Color.clear)
         .contentShape(Rectangle())
+        .id(comment.id)
     }
 
     @ViewBuilder

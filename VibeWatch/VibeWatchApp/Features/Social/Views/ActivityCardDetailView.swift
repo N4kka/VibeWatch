@@ -10,10 +10,13 @@ import SwiftUI
 /// l'utente a ricaricare qualcosa che non tornerà.
 struct ActivityCardDetailView: View {
     let activityId: UUID
+    /// The comment a notification pointed at: the thread opens on it.
+    let targetCommentId: UUID?
     var onClose: () -> Void
 
     @State private var phase: Phase = .loading
     @State private var showComments = false
+    @State private var isTogglingLike = false
     @State private var detailTarget: ActivityCardDetailTarget?
     @State private var profileTarget: ActivityCardProfileTarget?
 
@@ -21,10 +24,12 @@ struct ActivityCardDetailView: View {
     private let currentUserId: @MainActor () -> String?
 
     init(activityId: UUID,
+         targetCommentId: UUID? = nil,
          onClose: @escaping () -> Void,
          repository: ActivityFeedProviding? = nil,
          currentUserId: @escaping @MainActor () -> String? = { SupabaseService.shared.currentUser?.id }) {
         self.activityId = activityId
+        self.targetCommentId = targetCommentId
         self.onClose = onClose
         self.repository = repository ?? ActivityFeedRepository()
         self.currentUserId = currentUserId
@@ -76,7 +81,10 @@ struct ActivityCardDetailView: View {
                 }
             }
         }
-        .task { await load() }
+        .task {
+            await load()
+            if targetCommentId != nil, case .loaded = phase { showComments = true }
+        }
     }
 
     @ViewBuilder
@@ -100,7 +108,8 @@ struct ActivityCardDetailView: View {
                         onOpenDetail: {
                             guard let tmdbId = item.tmdbId, let mediaType = item.mediaType else { return }
                             detailTarget = ActivityCardDetailTarget(mediaType: mediaType, tmdbId: tmdbId)
-                        })
+                        },
+                        onToggleLike: { Task { await toggleLike() } })
                     // La notifica parlava di un commento: il foglio è a un tap, non a una
                     // caccia al tesoro dentro la fila delle azioni.
                     Button { showComments = true } label: {
@@ -119,10 +128,11 @@ struct ActivityCardDetailView: View {
                     onCommentCountChanged: { count in
                         // La card riflette subito il conteggio vero: la si è aperta per questo.
                         if case .loaded(let current) = phase {
-                            phase = .loaded(current.updatingCommentCount(max(0, count)))
+                            phase = .loaded(current.updating(commentCount: max(0, count)))
                         }
                     },
-                    analyticsActivityType: item.activityType.rawValue)
+                    analyticsActivityType: item.activityType.rawValue,
+                    targetCommentId: targetCommentId)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
@@ -132,6 +142,31 @@ struct ActivityCardDetailView: View {
     private func isOwnCard(_ item: ActivityItem) -> Bool {
         guard let uid = currentUserId() else { return false }
         return item.userId.uuidString.lowercased() == uid.lowercased()
+    }
+
+    /// Same discipline as the feed: optimistic, reconciled with the server's answer, rolled back
+    /// on failure and never retried blindly — a retried toggle would undo itself.
+    private func toggleLike() async {
+        guard case .loaded(let original) = phase, !isTogglingLike else { return }
+        isTogglingLike = true
+        defer { isTogglingLike = false }
+        phase = .loaded(original.updating(
+            likeCount: max(0, original.likeCount + (original.likedByMe ? -1 : 1)),
+            likedByMe: !original.likedByMe))
+        do {
+            let result = try await ActivityInteractionService.shared.toggleActivityLike(activityId: original.id)
+            if case .loaded(let current) = phase {
+                phase = .loaded(current.updating(likeCount: result.likeCount, likedByMe: result.liked))
+            }
+            AnalyticsService.shared.track(.activityLiked(
+                activityType: original.activityType.rawValue, added: result.liked))
+        } catch {
+            phase = .loaded(original)
+            ToastCenter.shared.show(
+                error: ActivityInteractionService.isContentUnavailable(error)
+                    ? "social.comments.unavailable".localized
+                    : "social.error.likeFailed".localized)
+        }
     }
 
     private func load() async {
@@ -179,19 +214,4 @@ private struct ActivityCardDetailTarget: Identifiable, Hashable {
 private struct ActivityCardProfileTarget: Identifiable {
     let username: String
     var id: String { username }
-}
-
-private extension ActivityItem {
-    /// Solo il conteggio commenti: è l'unico campo che questa schermata vede cambiare, e
-    /// ricostruire la riga intera per il resto sarebbe inventare dati che non ha riletto.
-    func updatingCommentCount(_ newCount: Int) -> ActivityItem {
-        ActivityItem(
-            id: id, userId: userId, username: username, displayName: displayName,
-            avatarUrl: avatarUrl, activityType: activityType, mediaType: mediaType,
-            tmdbId: tmdbId, episodeCount: episodeCount, rating: rating, reviewId: reviewId,
-            reviewContent: reviewContent, containsSpoilers: containsSpoilers, listId: listId,
-            listName: listName, listCoverPosterPaths: listCoverPosterPaths,
-            title: title, posterPath: posterPath, occurredAt: occurredAt,
-            likeCount: likeCount, commentCount: newCount, likedByMe: likedByMe)
-    }
 }

@@ -17,12 +17,25 @@ struct PublicProfileView: View {
         _viewModel = StateObject(wrappedValue: PublicProfileViewModel(username: username))
     }
 
+    /// By stable account id, as notifications name people: a later rename cannot redirect it.
+    init(userId: UUID) {
+        _viewModel = StateObject(wrappedValue: PublicProfileViewModel(userId: userId))
+    }
+
+    init(target: ProfileLinkTarget) {
+        if let userId = target.userId {
+            self.init(userId: userId)
+        } else {
+            self.init(username: target.username ?? "")
+        }
+    }
+
     var body: some View {
         ZStack {
             Color.theme.background.ignoresSafeArea()
             content
         }
-        .navigationTitle("@\(viewModel.username)")
+        .navigationTitle(viewModel.username.isEmpty ? "" : "@\(viewModel.username)")
         .navigationBarTitleDisplayMode(.inline)
         // Moderazione M2: il menu "…" con blocca/sblocca. Solo su un profilo carico e altrui —
         // un'azione che il server rifiuterebbe non merita un pulsante (lezione del self-follow).
