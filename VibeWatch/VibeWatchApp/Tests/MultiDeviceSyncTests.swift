@@ -464,7 +464,7 @@ final class DatabaseMigrationIndexTests: XCTestCase {
 
     func test_freshDatabaseAppliesEveryPersonalizationMigration() async throws {
         let version = try await personalizationVersion()
-        XCTAssertEqual(version, "18")
+        XCTAssertEqual(version, "19")
     }
 
     func test_failedPersonalizationStepIsNotRecordedAsApplied() async throws {

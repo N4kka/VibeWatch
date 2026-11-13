@@ -291,9 +291,36 @@ was written.
 - Legacy queue grants: no iOS or web caller reads or writes `notifications`
   directly. The broad client UPDATE/DELETE grants were left unchanged because
   older App Store builds cannot be audited; tightening them is a follow-up.
-- iOS: SQLite migration 18, store, RPC repository, inbox UI, bell and avatar
+- iOS: SQLite migrations 18–19, store, RPC repository, inbox UI, bell and avatar
   dot, preferences, navigation, targeted comments, post-detail like action,
   analytics and 20 languages.
+
+Coordinator review corrections — VERIFIED in local source:
+- Format untrusted names in one pass without revisiting inserted tokens.
+- Commit acknowledged reads/dismissals and pending-operation removal together;
+  preserve them when an older sync page arrives.
+- Invalidate in-flight social presentation on lifecycle changes and refresh;
+  reload visible cards when presentation, connectivity or foreground state changes.
+- Keep comment pagination separate from the target anchor and pending comments.
+- Use the observed server revision/count for unloaded inbox items, with a local
+  pending-operation/expiry adjustment. SQLite migration 19 stores the count time.
+- Add regression coverage for these paths, transaction rollback and migration
+  from version 18.
+
+VERIFIED: the 32 inbox/navigation/comment-pagination tests pass on the installed
+iPhone 18 Pro simulator (iOS 27.2). Eleven are new regression tests. The complete
+suite ran 793 tests: 792 passed; the remaining test crashed in the existing
+shared-database migration path (`DatabaseMigrationTests.testMigration3AddsUpdatedAtToClipComments`,
+`illegal multi-threaded access to database connection`). The migration-version
+expectation was updated from 18 to 19 and now passes. The shared-database
+migration class passed all 3 tests when run in isolation; the concurrent SQLite
+crash remains a separate unresolved issue, not a green full-suite result.
+
+VERIFIED: changed-file SwiftLint reports 3 existing errors and 74 warnings
+(baseline: the same 3 errors and 72 warnings); `git diff --check` passes.
+Backend SQL/Deno tests were not repeated for these client-only corrections.
+Manual UI/VoiceOver and real push validation remain pending; no push or deployment
+is authorized by these checks.
 
 UNKNOWN: real-device delivery, deployed-source equality and the production
 behaviour of the backfill. Rollout (section 7) still needs explicit approval.

@@ -8,7 +8,7 @@ extension SQLiteService {
     /// Run personalization migrations (Phase 1)
     func runPersonalizationMigrations() {
         let currentVersion = getPersonalizationMigrationVersion()
-        let latestVersion = 18
+        let latestVersion = 19
 
         guard currentVersion < latestVersion else {
             Logger.info("[SQLite] Personalization migrations already applied (version \(currentVersion))")
@@ -75,9 +75,7 @@ extension SQLiteService {
             if currentVersion < 17 {
                 try migration17_TrackingWatchlistSince()
             }
-            if currentVersion < 18 {
-                try migration18_AddNotificationInbox()
-            }
+            try migrateNotificationInbox(from: currentVersion)
 
             // Update migration version
             try migrate("""
@@ -110,6 +108,15 @@ extension SQLiteService {
     private func migration17_TrackingWatchlistSince() throws {
         Logger.info("[SQLite] Migration 17: tv_tracking.watchlist_since")
         try migrate("ALTER TABLE tv_tracking ADD COLUMN watchlist_since TEXT;")
+    }
+
+    private func migrateNotificationInbox(from version: Int) throws {
+        if version < 18 {
+            try migration18_AddNotificationInbox()
+        }
+        if version < 19 {
+            try migrate("ALTER TABLE notification_inbox_state ADD COLUMN counted_at TEXT;")
+        }
     }
 
     /// The notification inbox mirror: generic metadata, account state and durable pending

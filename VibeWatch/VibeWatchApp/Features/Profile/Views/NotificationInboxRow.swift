@@ -195,13 +195,18 @@ enum NotificationInboxCopy {
         }
         let template = String(format: key.localized, locale: LocalizationManager.shared.appLocale, arguments: tokens)
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        var result = (try? AttributedString(markdown: template, options: options)) ?? AttributedString(template)
-        for (index, text) in texts.enumerated() {
-            while let range = result.range(of: token(index)) {
-                let attributes = result[range].runs.first?.attributes ?? AttributeContainer()
-                result.replaceSubrange(range, with: AttributedString(text, attributes: attributes))
-            }
+        var remaining = (try? AttributedString(markdown: template, options: options)) ?? AttributedString(template)
+        var result = AttributedString()
+        // Search only the template; inserted text may itself contain any of our tokens.
+        while let match = texts.indices.compactMap({ index in
+            remaining.range(of: token(index)).map { (index: index, range: $0) }
+        }).min(by: { $0.range.lowerBound < $1.range.lowerBound }) {
+            result.append(AttributedString(remaining[..<match.range.lowerBound]))
+            let attributes = remaining[match.range].runs.first?.attributes ?? AttributeContainer()
+            result.append(AttributedString(texts[match.index], attributes: attributes))
+            remaining = AttributedString(remaining[match.range.upperBound...])
         }
+        result.append(remaining)
         return result
     }
 
@@ -296,12 +301,10 @@ private struct InboxAvatar: View {
     }
 
     private func load() async {
-        guard let raw = person?.avatarURL, let url = URL(string: raw) else {
-            image = nil
-            return
-        }
+        image = nil
+        guard let raw = person?.avatarURL, let url = URL(string: raw) else { return }
         guard let (data, _) = try? await Self.session.data(from: url),
-              let loaded = UIImage(data: data) else { return }
+              !Task.isCancelled, let loaded = UIImage(data: data) else { return }
         image = loaded
     }
 }

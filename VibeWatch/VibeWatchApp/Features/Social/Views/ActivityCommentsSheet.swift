@@ -28,7 +28,7 @@ struct ActivityCommentsSheet: View {
     @State private var comments: [ActivityComment] = []
     @State private var isLoading = false
     @State private var isLoadingMore = false
-    @State private var hasMore = false
+    @State private var pagination = ActivityCommentPagination()
     @State private var errorMessage: String?
 
     @State private var composerText = ""
@@ -176,7 +176,7 @@ struct ActivityCommentsSheet: View {
                     }
                 }
 
-                if hasMore {
+                if pagination.hasMore {
                     Button {
                         Task { await loadMore() }
                     } label: {
@@ -379,8 +379,8 @@ struct ActivityCommentsSheet: View {
         do {
             let page = try await ActivityInteractionService.shared.comments(
                 activityId: activityId, after: nil, limit: pageSize)
-            comments = page
-            hasMore = page.count >= pageSize
+            comments = []
+            pagination.merge(page, into: &comments, limit: pageSize)
         } catch {
             errorMessage = ActivityInteractionService.isContentUnavailable(error)
                 ? "social.comments.unavailable".localized
@@ -403,12 +403,8 @@ struct ActivityCommentsSheet: View {
                 activityId: activityId,
                 after: (top.createdAt.addingTimeInterval(-0.001), Self.lowestId),
                 limit: pageSize)
-            var merged: [UUID: ActivityComment] = [:]
-            for comment in anchor + page { merged[comment.id] = comment }
-            comments = merged.values.sorted {
-                $0.createdAt != $1.createdAt ? $0.createdAt < $1.createdAt : $0.id.uuidString < $1.id.uuidString
-            }
-            hasMore = page.count >= pageSize
+            comments = anchor
+            pagination.merge(page, into: &comments, limit: pageSize)
             startsAtTarget = true
             highlightedCommentId = targetId
             return true
@@ -421,16 +417,12 @@ struct ActivityCommentsSheet: View {
     private static let lowestId = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 
     private func loadMore() async {
-        // Il cursore è l'ultima riga arrivata dal SERVER: i pendenti locali appesi in coda
-        // non hanno un posto nel keyset remoto.
-        guard let last = comments.last(where: { !$0.isPending }) else { return }
+        guard let cursor = pagination.cursor else { return }
         isLoadingMore = true
         do {
             let next = try await ActivityInteractionService.shared.comments(
-                activityId: activityId, after: (last.createdAt, last.id), limit: pageSize)
-            let existing = Set(comments.map(\.id))
-            comments.append(contentsOf: next.filter { !existing.contains($0.id) })
-            hasMore = next.count >= pageSize
+                activityId: activityId, after: cursor, limit: pageSize)
+            pagination.merge(next, into: &comments, limit: pageSize)
         } catch {
             // Pagina successiva fallita: silenzioso, il bottone resta e si ripreme.
             Logger.warning("[ActivityComments] Load more failed: \(error.localizedDescription)")
@@ -543,6 +535,23 @@ struct ActivityCommentsSheet: View {
             ToastCenter.shared.show(success: "social.report.done".localized)
         } catch {
             ToastCenter.shared.show(error: "social.report.failed".localized)
+        }
+    }
+}
+
+struct ActivityCommentPagination {
+    private(set) var cursor: (Date, UUID)?
+    private(set) var hasMore = false
+
+    mutating func merge(_ page: [ActivityComment], into comments: inout [ActivityComment], limit: Int) {
+        let serverRows = page.filter { !$0.isPending }
+        // Anchors and locally pending comments must never advance the server's page cursor.
+        cursor = serverRows.last.map { ($0.createdAt, $0.id) }
+        hasMore = serverRows.count >= limit
+        var merged = Dictionary(uniqueKeysWithValues: comments.map { ($0.id, $0) })
+        for comment in page { merged[comment.id] = comment }
+        comments = merged.values.sorted {
+            $0.createdAt != $1.createdAt ? $0.createdAt < $1.createdAt : $0.id.uuidString < $1.id.uuidString
         }
     }
 }

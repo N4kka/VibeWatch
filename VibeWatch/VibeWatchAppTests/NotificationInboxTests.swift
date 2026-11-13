@@ -20,9 +20,10 @@ private func makeItem(
 }
 
 private func state(revision: Int64, readThrough: Int64 = 0,
+                   unreadCount: Int = 0,
                    settings: NotificationInboxSettings? = .init(continueWatching: true, streakReminder: false)
 ) -> NotificationInboxState {
-    NotificationInboxState(revision: revision, readThrough: readThrough, unreadCount: 0, settings: settings)
+    NotificationInboxState(revision: revision, readThrough: readThrough, unreadCount: unreadCount, settings: settings)
 }
 
 @MainActor
@@ -31,6 +32,9 @@ private final class FakeRemote: NotificationInboxRemote {
     var offline = false
     var rejectAcknowledgements = false
     var serverState = state(revision: 0)
+    var serverItems: [UUID: NotificationInboxItem] = [:]
+    var hydrationHandler: (([UUID]) async throws -> [NotificationInboxSocialCard])?
+    private(set) var hydrationCalls = 0
     private(set) var syncCursors: [(Int64, UUID?)] = []
     private(set) var acknowledged: [[(id: UUID, revision: Int64)]] = []
     private(set) var dismissed: [[UUID]] = []
@@ -47,39 +51,71 @@ private final class FakeRemote: NotificationInboxRemote {
     func sync(afterRevision: Int64, afterId: UUID?, limit: Int) async throws -> NotificationInboxPage {
         try check()
         syncCursors.append((afterRevision, afterId))
-        return pages.isEmpty
-            ? NotificationInboxPage(state: serverState, items: [], hasMore: false, reset: false)
-            : pages.removeFirst()
+        guard !pages.isEmpty else {
+            return NotificationInboxPage(state: serverState, items: [], hasMore: false, reset: false)
+        }
+        let page = pages.removeFirst()
+        serverState = page.state
+        for item in page.items { serverItems[item.id] = item }
+        return page
     }
 
     func acknowledge(_ items: [(id: UUID, revision: Int64)]) async throws -> NotificationInboxState {
         try check()
         if rejectAcknowledgements { throw SupabaseError.httpError(statusCode: 400, body: "invalid_batch") }
         acknowledged.append(items)
+        for entry in items {
+            if var item = serverItems[entry.id] {
+                item.ackedRevision = max(item.ackedRevision, entry.revision)
+                serverItems[entry.id] = item
+            }
+        }
+        updateStateAfterMutation()
         return serverState
     }
 
     func dismiss(_ ids: [UUID]) async throws -> NotificationInboxState {
         try check()
         dismissed.append(ids)
+        for id in ids { serverItems[id]?.dismissed = true }
+        updateStateAfterMutation()
         return serverState
     }
 
     func markAllRead(through revision: Int64) async throws -> NotificationInboxState {
         try check()
         markAllThrough.append(revision)
-        return state(revision: serverState.revision, readThrough: revision)
+        let readThrough = max(serverState.readThrough, revision)
+        serverState = state(
+            revision: serverState.revision, readThrough: readThrough,
+            unreadCount: serverItems.values.filter { $0.isUnread(readThrough: readThrough) }.count)
+        return serverState
     }
 
     func updateSettings(continueWatching: Bool?, streakReminder: Bool?) async throws -> NotificationInboxState {
         try check()
         settingsCalls.append((continueWatching, streakReminder))
+        serverState = state(
+            revision: serverState.revision, readThrough: serverState.readThrough,
+            unreadCount: serverState.unreadCount,
+            settings: .init(continueWatching: continueWatching ?? serverState.settings?.continueWatching ?? true,
+                            streakReminder: streakReminder ?? serverState.settings?.streakReminder ?? false))
         return serverState
     }
 
     func hydrate(_ ids: [UUID]) async throws -> [NotificationInboxSocialCard] {
         try check()
-        return []
+        hydrationCalls += 1
+        return try await hydrationHandler?(ids) ?? []
+    }
+
+    private func updateStateAfterMutation() {
+        serverState = state(
+            revision: serverState.revision + 1, readThrough: serverState.readThrough,
+            unreadCount: serverItems.values.filter {
+                !$0.isExpired(now: Date()) && $0.isUnread(readThrough: serverState.readThrough)
+            }.count,
+            settings: serverState.settings)
     }
 }
 
@@ -189,6 +225,16 @@ final class NotificationInboxRulesTests: XCTestCase {
 @MainActor
 final class NotificationInboxCopyTests: XCTestCase {
 
+    func testTokenLikeNamesStayLiteralAndCannotReplaceEachOther() {
+        let first = "\u{E000}0\u{E001} **name** \u{E000}1\u{E001}"
+        let second = "\u{E000}0\u{E001} [second](https://example.com)"
+        let text = NotificationInboxCopy.format("inbox.liked.two", first, second)
+        let plain = String(text.characters)
+        XCTAssertTrue(plain.contains(first))
+        XCTAssertTrue(plain.contains(second))
+        XCTAssertNil(text.runs.first { $0.link != nil })
+    }
+
     func testNamesCannotInjectFormatting() {
         let name = "**evil** [link](https://x)"
         let text = NotificationInboxCopy.format("inbox.newFollower", name)
@@ -233,6 +279,8 @@ final class NotificationInboxStoreTests: XCTestCase {
     private var local: NotificationInboxLocalStore!
     private var remote: FakeRemote!
     private var userId: String? = "user-a"
+    private var presentationAvailable = true
+    private var clock = Date()
 
     override func setUp() async throws {
         try await super.setUp()
@@ -241,35 +289,53 @@ final class NotificationInboxStoreTests: XCTestCase {
         local = NotificationInboxLocalStore(sqlite: sqlite)
         remote = FakeRemote()
         userId = "user-a"
+        presentationAvailable = true
+        clock = Date()
     }
 
     override func tearDown() async throws {
+        local = nil
         sqlite = nil
         try? FileManager.default.removeItem(atPath: dbPath)
+        try? FileManager.default.removeItem(atPath: dbPath + "-wal")
+        try? FileManager.default.removeItem(atPath: dbPath + "-shm")
         try await super.tearDown()
     }
 
     private func makeStore() -> NotificationInboxStore {
-        NotificationInboxStore(remote: remote, local: local, currentUserId: { [unowned self] in self.userId })
+        NotificationInboxStore(
+            remote: remote, local: local, currentUserId: { [unowned self] in self.userId },
+            now: { [unowned self] in self.clock },
+            canHydrate: { [unowned self] in self.presentationAvailable })
     }
 
     private func page(_ items: [NotificationInboxItem], revision: Int64, readThrough: Int64 = 0,
-                      hasMore: Bool = false, reset: Bool = false) -> NotificationInboxPage {
-        NotificationInboxPage(state: state(revision: revision, readThrough: readThrough),
-                              items: items, hasMore: hasMore, reset: reset)
+                      unreadCount: Int? = nil, hasMore: Bool = false, reset: Bool = false) -> NotificationInboxPage {
+        let count = unreadCount ?? items.filter {
+            !$0.isExpired(now: clock) && $0.isUnread(readThrough: readThrough)
+        }.count
+        return NotificationInboxPage(
+            state: state(revision: revision, readThrough: readThrough, unreadCount: count),
+            items: items, hasMore: hasMore, reset: reset)
     }
 
     private func settle(_ store: NotificationInboxStore) async {
         for _ in 0..<50 {
             await store.replayPending()
-            if await local.pending(userId: "user-a").isEmpty { return }
+            if await local.pending(userId: "user-a").isEmpty {
+                // A successful replay reloads SQLite after removing the last pending operation.
+                await Task.yield()
+                await store.start()
+                return
+            }
             await Task.yield()
         }
     }
 
     func testRefreshPagesThroughTheCursorAndCountsUnread() async {
         let first = makeItem(revision: 1), second = makeItem(revision: 2), third = makeItem(revision: 3)
-        remote.pages = [page([first, second], revision: 3, hasMore: true), page([third], revision: 3)]
+        remote.pages = [page([first, second], revision: 3, unreadCount: 3, hasMore: true),
+                        page([third], revision: 3, unreadCount: 3)]
         let store = makeStore()
 
         await store.refresh()
@@ -326,8 +392,8 @@ final class NotificationInboxStoreTests: XCTestCase {
 
     func testOfflineMarkAllAcknowledgesSynchronizedItemsInBoundedBatches() async {
         let items = (1...150).map { makeItem(revision: Int64($0)) }
-        remote.pages = [page(Array(items[0..<100]), revision: 150, hasMore: true),
-                        page(Array(items[100...]), revision: 150)]
+        remote.pages = [page(Array(items[0..<100]), revision: 150, unreadCount: 150, hasMore: true),
+                        page(Array(items[100...]), revision: 150, unreadCount: 150)]
         let store = makeStore()
         await store.refresh()
 
@@ -340,6 +406,8 @@ final class NotificationInboxStoreTests: XCTestCase {
         await settle(store)
         XCTAssertEqual(remote.acknowledged.map(\.count), [100, 50])
         XCTAssertEqual(Set(remote.acknowledged.flatMap { $0 }.map(\.id)), Set(items.map(\.id)))
+        XCTAssertEqual(store.unreadCount, 0, "successful replay must not undo the local reads")
+        XCTAssertTrue(store.items.allSatisfy { !$0.isUnread(readThrough: store.readThrough) })
     }
 
     func testDismissalIsDurableAndWinsOverServerState() async {
@@ -356,6 +424,7 @@ final class NotificationInboxStoreTests: XCTestCase {
         // Another device's read arrives before the dismissal reaches the server.
         try? local.apply(page([makeItem(id: item.id, revision: 5, acked: 3)], revision: 5),
                          userId: "user-a", syncedAt: Date())
+        remote.serverState = state(revision: 5)
         let restarted = makeStore()
         await restarted.start()
         XCTAssertTrue(restarted.items.isEmpty, "the pending dismissal still wins after a restart")
@@ -363,6 +432,7 @@ final class NotificationInboxStoreTests: XCTestCase {
         remote.offline = false
         await settle(restarted)
         XCTAssertEqual(remote.dismissed, [[item.id]])
+        XCTAssertTrue(restarted.items.isEmpty, "successful replay must not restore the dismissed card")
     }
 
     func testExpiredItemsAreNeitherListedNorCounted() async {
@@ -382,6 +452,8 @@ final class NotificationInboxStoreTests: XCTestCase {
 
         store.reset()
         userId = "user-b"
+        remote.serverState = state(revision: 0)
+        remote.serverItems = [:]
         remote.pages = [page([], revision: 0)]
         await store.start()
         XCTAssertTrue(store.items.isEmpty)
@@ -432,6 +504,236 @@ final class NotificationInboxStoreTests: XCTestCase {
 
         XCTAssertEqual(remote.syncCursors.suffix(2).map(\.0), [5, 0])
         XCTAssertEqual(store.items.map(\.id), [fresh.id], "items of the previous account state are gone")
+    }
+}
+
+// MARK: - Persistence and presentation
+
+extension NotificationInboxStoreTests {
+
+    func testSuccessfulReplayPersistsReadsAndDismissalsWithoutAnotherRefresh() async throws {
+        let read = makeItem(revision: 1), dismissed = makeItem(revision: 2)
+        remote.pages = [page([read, dismissed], revision: 2)]
+        let store = makeStore()
+        await store.refresh()
+        try local.enqueue([.acknowledge(itemId: read.id, revision: 1), .dismiss(itemId: dismissed.id)],
+                          userId: "user-a")
+
+        await store.replayPending()
+
+        XCTAssertEqual(store.items.map(\.id), [read.id])
+        XCTAssertFalse(try XCTUnwrap(store.items.first).isUnread(readThrough: 0))
+        XCTAssertEqual(store.unreadCount, 0)
+        let pending = await local.pending(userId: "user-a")
+        XCTAssertTrue(pending.isEmpty)
+        remote.offline = true
+        let restarted = makeStore()
+        await restarted.start()
+        XCTAssertEqual(restarted.items.map(\.id), [read.id])
+        XCTAssertEqual(restarted.unreadCount, 0)
+    }
+
+    func testCompletionRollsBackIfRemovingThePendingOperationFails() async throws {
+        let item = makeItem(revision: 1)
+        try local.apply(page([item], revision: 1), userId: "user-a", syncedAt: clock)
+        try local.enqueue([.acknowledge(itemId: item.id, revision: 1)], userId: "user-a")
+        let pending = await local.pending(userId: "user-a")
+        XCTAssertTrue(sqlite.execute("""
+            CREATE TRIGGER fail_pending_delete BEFORE DELETE ON notification_inbox_pending
+            BEGIN SELECT RAISE(ABORT, 'disk failure'); END;
+        """))
+
+        XCTAssertThrowsError(try local.complete(pending, state: state(revision: 2), userId: "user-a"))
+
+        let rows = await local.items(userId: "user-a")
+        let retained = await local.pending(userId: "user-a")
+        XCTAssertEqual(rows.first?.ackedRevision, 0)
+        XCTAssertEqual(retained, pending, "item state and pending removal must commit together")
+    }
+
+    func testMigrationFrom18PreservesTheInboxAndPendingOperations() async throws {
+        let item = makeItem(revision: 1)
+        try local.apply(page([item], revision: 1), userId: "user-a", syncedAt: clock)
+        try local.enqueue([.dismiss(itemId: item.id)], userId: "user-a")
+        XCTAssertTrue(sqlite.execute("ALTER TABLE notification_inbox_state DROP COLUMN counted_at"))
+        XCTAssertTrue(sqlite.execute("""
+            UPDATE app_metadata SET value_text = '18' WHERE key_name = 'personalization_migration_version'
+        """))
+
+        sqlite.runPersonalizationMigrations()
+
+        let items = await local.items(userId: "user-a")
+        let pending = await local.pending(userId: "user-a")
+        let meta = await local.meta(userId: "user-a")
+        XCTAssertEqual(items.map(\.id), [item.id])
+        XCTAssertEqual(pending.map(\.operation), [.dismiss(itemId: item.id)])
+        XCTAssertEqual(meta?.state.unreadCount, 1)
+        try local.saveState(state(revision: 2), userId: "user-a")
+        let updated = await local.meta(userId: "user-a")
+        XCTAssertNotNil(updated?.state.serverTime)
+    }
+
+    func testLatePageCannotUndoCompletedOperationsOrAdvanceTheirCursor() async throws {
+        let read = makeItem(revision: 1), dismissed = makeItem(revision: 2)
+        let stale = page([read, dismissed], revision: 2)
+        try local.apply(stale, userId: "user-a", syncedAt: clock)
+        try local.enqueue([.acknowledge(itemId: read.id, revision: 1), .dismiss(itemId: dismissed.id)],
+                          userId: "user-a")
+        let pending = await local.pending(userId: "user-a")
+        try local.complete(pending, state: state(revision: 4), userId: "user-a")
+        let meta = await local.meta(userId: "user-a")
+        XCTAssertEqual(meta?.cursorRevision, 2, "an operation response is not a downloaded page")
+
+        try local.apply(stale, userId: "user-a", syncedAt: clock)
+        let rows = await local.items(userId: "user-a")
+        XCTAssertEqual(rows.first { $0.id == read.id }?.ackedRevision, 1)
+        XCTAssertEqual(rows.first { $0.id == dismissed.id }?.dismissed, true)
+        let latest = await local.meta(userId: "user-a")
+        XCTAssertEqual(latest?.state.unreadCount, 0)
+        XCTAssertEqual(latest?.state.revision, 4)
+
+        let updated = makeItem(id: read.id, revision: 5, attention: 5)
+        try local.apply(page([updated], revision: 5), userId: "user-a", syncedAt: clock)
+        let newerRows = await local.items(userId: "user-a")
+        XCTAssertTrue(try XCTUnwrap(newerRows.first { $0.id == read.id }).isUnread(readThrough: 0))
+    }
+
+    func testCountAndMarkAllIncludeUnloadedItemsButPreserveLaterArrivals() async throws {
+        let all = (1...3001).map { makeItem(revision: Int64($0)) }
+        remote.serverItems = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        remote.pages = stride(from: 0, to: all.count, by: 100).map { offset in
+            page(Array(all[offset..<min(offset + 100, all.count)]),
+                 revision: 3001, unreadCount: 3001, hasMore: offset + 100 < all.count)
+        }
+        let store = makeStore()
+        await store.refresh()
+        XCTAssertEqual(store.items.count, 3000)
+        XCTAssertEqual(store.unreadCount, 3001)
+
+        remote.offline = true
+        await store.acknowledge(all[0])
+        await store.acknowledge(all[0])
+        XCTAssertEqual(store.unreadCount, 3000, "duplicate pending reads subtract only once")
+        let restarted = makeStore()
+        await restarted.start()
+        XCTAssertEqual(restarted.unreadCount, 3000, "the server count and local overlay survive restart")
+
+        remote.offline = false
+        let arrival = makeItem(revision: 3002)
+        remote.serverItems[arrival.id] = arrival
+        remote.serverState = state(revision: 3002, unreadCount: 3002)
+        let marked = await restarted.markAllRead()
+        XCTAssertTrue(marked)
+        XCTAssertEqual(remote.markAllThrough, [3001], "use the observed server snapshot, not the page cursor")
+        XCTAssertEqual(restarted.unreadCount, 1, "the later arrival stays unread even though it is not loaded")
+        await restarted.replayPending()
+    }
+
+    func testOfflineExpiryAdjustsTheServerCountOnlyOnce() async {
+        let item = makeItem(revision: 1, expiresAt: clock.addingTimeInterval(60))
+        remote.pages = [page([item], revision: 1, unreadCount: 2)]
+        let store = makeStore()
+        await store.refresh()
+        remote.offline = true
+        clock = clock.addingTimeInterval(120)
+        await store.start()
+        XCTAssertTrue(store.items.isEmpty)
+        XCTAssertEqual(store.unreadCount, 1, "only the known expired item is removed from the account count")
+        await store.start()
+        XCTAssertEqual(store.unreadCount, 1)
+    }
+
+    func testHydrationDropsAResponseAfterPresentationWasCleared() async {
+        let item = makeItem(kind: "activity_commented", revision: 1)
+        remote.pages = [page([item], revision: 1)]
+        let store = makeStore()
+        await store.refresh()
+        let started = expectation(description: "hydration started")
+        var response: CheckedContinuation<[NotificationInboxSocialCard], Never>?
+        remote.hydrationHandler = { _ in
+            await withCheckedContinuation {
+                response = $0
+                started.fulfill()
+            }
+        }
+        let request = Task { await store.hydrate([item.id]) }
+        await fulfillment(of: [started], timeout: 2)
+        let revision = store.presentationRevision
+        store.clearSocialPresentation()
+        XCTAssertGreaterThan(store.presentationRevision, revision)
+        response?.resume(returning: [socialCard(item.id, preview: "private preview")])
+        await request.value
+        XCTAssertTrue(store.socialCards.isEmpty)
+        XCTAssertTrue(store.hydrationFailed.isEmpty)
+    }
+
+    func testHydrationRequiresPresentationAvailabilityBeforeAndAfterTheRequest() async {
+        let item = makeItem(kind: "activity_commented", revision: 1)
+        remote.pages = [page([item], revision: 1)]
+        let store = makeStore()
+        await store.refresh()
+        presentationAvailable = false
+        await store.hydrate([item.id])
+        XCTAssertEqual(remote.hydrationCalls, 0)
+
+        presentationAvailable = true
+        remote.hydrationHandler = { [unowned self] _ in
+            self.presentationAvailable = false
+            return [self.socialCard(item.id, preview: "private preview")]
+        }
+        await store.hydrate([item.id])
+        XCTAssertEqual(remote.hydrationCalls, 1)
+        XCTAssertTrue(store.socialCards.isEmpty)
+    }
+
+    func testRefreshRevalidatesUnchangedSocialRowsAndRemovesModeratedPreview() async {
+        let item = makeItem(kind: "activity_commented", revision: 1)
+        remote.pages = [page([item], revision: 1)]
+        let store = makeStore()
+        await store.refresh()
+        remote.hydrationHandler = { [unowned self] _ in [self.socialCard(item.id, preview: "comment")] }
+        await store.hydrate([item.id])
+        XCTAssertEqual(store.socialCards[item.id]?.commentText, "comment")
+
+        let revision = store.presentationRevision
+        await store.refresh()
+        XCTAssertGreaterThan(store.presentationRevision, revision, "the view must rerun hydration for the same ids")
+        XCTAssertTrue(store.socialCards.isEmpty)
+        remote.hydrationHandler = { [unowned self] _ in [self.socialCard(item.id, preview: nil)] }
+        await store.hydrate([item.id])
+        XCTAssertEqual(remote.hydrationCalls, 2)
+        XCTAssertEqual(store.socialCards[item.id]?.available, false)
+        XCTAssertNil(store.socialCards[item.id]?.commentText)
+    }
+
+    private func socialCard(_ id: UUID, preview: String?) -> NotificationInboxSocialCard {
+        NotificationInboxSocialCard(id: id, available: preview != nil, post: nil, actor: nil,
+                                    commentText: preview, commentParentId: nil, memberCount: nil, members: [])
+    }
+}
+
+final class ActivityCommentPaginationTests: XCTestCase {
+    func testDistantReplyDoesNotSkipInterveningCommentsOrAdvanceForPendingRows() {
+        let activity = UUID(), author = UUID()
+        func comment(_ number: Int, pending: Bool = false) -> ActivityComment {
+            ActivityComment(id: UUID(), activityId: activity, userId: author, username: nil,
+                            displayName: nil, avatarUrl: nil, parentId: nil, content: "\(number)",
+                            isDeleted: false, createdAt: Date(timeIntervalSince1970: Double(number)),
+                            likeCount: 0, likedByMe: false, isPending: pending)
+        }
+        let all = (1...120).map { comment($0) }
+        var comments = [all[0], all[99]]
+        var pagination = ActivityCommentPagination()
+        pagination.merge(Array(all[..<50]), into: &comments, limit: 50)
+        XCTAssertEqual(pagination.cursor?.1, all[49].id)
+        XCTAssertTrue(pagination.hasMore)
+        pagination.merge(Array(all[50..<100]), into: &comments, limit: 50)
+        XCTAssertEqual(comments.map(\.id), all[..<100].map(\.id), "the targeted reply is not duplicated")
+        let pending = comment(1000, pending: true)
+        pagination.merge(Array(all[100...]) + [pending], into: &comments, limit: 50)
+        XCTAssertEqual(comments.map(\.id), all.map(\.id) + [pending.id])
+        XCTAssertEqual(pagination.cursor?.1, all[119].id)
+        XCTAssertFalse(pagination.hasMore)
     }
 }
 

@@ -141,7 +141,8 @@ final class NotificationInboxLocalStore {
         return Meta(
             state: NotificationInboxState(
                 revision: revision, readThrough: readThrough,
-                unreadCount: Int(Self.int64(row["unread_count"]) ?? 0), settings: settings),
+                unreadCount: Int(Self.int64(row["unread_count"]) ?? 0), settings: settings,
+                serverTime: NotificationInboxDates.parse(row["counted_at"])),
             cursorRevision: Self.int64(row["cursor_revision"]) ?? 0,
             cursorId: (row["cursor_id"] as? String).flatMap(UUID.init(uuidString:)),
             syncedAt: NotificationInboxDates.parse(row["synced_at"]))
@@ -161,21 +162,54 @@ final class NotificationInboxLocalStore {
                         revision = excluded.revision,
                         attention_revision = excluded.attention_revision,
                         attention_at = excluded.attention_at,
-                        acked_revision = excluded.acked_revision,
-                        dismissed = excluded.dismissed,
+                        acked_revision = MAX(notification_inbox_items.acked_revision, excluded.acked_revision),
+                        dismissed = MAX(notification_inbox_items.dismissed, excluded.dismissed),
                         visible = excluded.visible
                     WHERE notification_inbox_items.user_id = excluded.user_id
+                      AND excluded.revision >= notification_inbox_items.revision
                 """, parameters: Self.row(item, userId: userId))
             }
+            try Self.writeState(tx, userId: userId, state: page.state)
             let last = page.items.last
-            try Self.writeMeta(tx, userId: userId, state: page.state,
-                               cursorRevision: last?.revision, cursorId: last?.id, syncedAt: syncedAt)
+            try tx.execute("""
+                UPDATE notification_inbox_state
+                   SET cursor_revision = COALESCE(?, cursor_revision),
+                       cursor_id = CASE WHEN ? IS NULL THEN cursor_id ELSE ? END, synced_at = ?
+                 WHERE user_id = ?
+            """, parameters: [
+                last?.revision ?? NSNull(), last?.revision ?? NSNull(),
+                last?.id.uuidString.lowercased() ?? NSNull(), NotificationInboxDates.string(syncedAt), userId
+            ])
         }
     }
 
     func saveState(_ state: NotificationInboxState, userId: String) throws {
         try sqlite.transaction { tx in
-            try Self.writeMeta(tx, userId: userId, state: state, cursorRevision: nil, cursorId: nil, syncedAt: nil)
+            try Self.writeState(tx, userId: userId, state: state)
+        }
+    }
+
+    func complete(_ batch: [Pending], state: NotificationInboxState, userId: String) throws {
+        try sqlite.transaction { tx in
+            for pending in batch {
+                switch pending.operation {
+                case .acknowledge(let id, let revision):
+                    try tx.execute("""
+                        UPDATE notification_inbox_items
+                           SET acked_revision = MAX(acked_revision, MIN(?, attention_revision))
+                         WHERE user_id = ? AND id = ?
+                    """, parameters: [revision, userId, id.uuidString.lowercased()])
+                case .dismiss(let id):
+                    try tx.execute("""
+                        UPDATE notification_inbox_items SET dismissed = 1 WHERE user_id = ? AND id = ?
+                    """, parameters: [userId, id.uuidString.lowercased()])
+                case .settings:
+                    break
+                }
+                try tx.execute("DELETE FROM notification_inbox_pending WHERE user_id = ? AND op_id = ?",
+                               parameters: [userId, pending.opId])
+            }
+            try Self.writeState(tx, userId: userId, state: state)
         }
     }
 
@@ -184,7 +218,10 @@ final class NotificationInboxLocalStore {
         try sqlite.transaction { tx in
             try tx.execute("DELETE FROM notification_inbox_items WHERE user_id = ?", parameters: [userId])
             try tx.execute("""
-                UPDATE notification_inbox_state SET cursor_revision = 0, cursor_id = NULL WHERE user_id = ?
+                UPDATE notification_inbox_state
+                   SET revision = 0, read_through = 0, unread_count = 0, counted_at = NULL,
+                       cursor_revision = 0, cursor_id = NULL
+                 WHERE user_id = ?
             """, parameters: [userId])
         }
     }
@@ -293,29 +330,26 @@ final class NotificationInboxLocalStore {
 
     // MARK: - Mapping
 
-    private static func writeMeta(_ tx: SQLiteTransaction, userId: String, state: NotificationInboxState,
-                                  cursorRevision: Int64?, cursorId: UUID?, syncedAt: Date?) throws {
+    private static func writeState(_ tx: SQLiteTransaction, userId: String, state: NotificationInboxState) throws {
         try tx.execute("""
             INSERT INTO notification_inbox_state (
                 user_id, revision, read_through, unread_count, continue_watching, streak_reminder,
-                cursor_revision, cursor_id, synced_at
-            ) VALUES (?, ?, ?, ?, ?, ?, COALESCE(?, 0), ?, ?)
+                counted_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(user_id) DO UPDATE SET
                 revision = excluded.revision,
-                read_through = MAX(read_through, excluded.read_through),
+                read_through = excluded.read_through,
                 unread_count = excluded.unread_count,
                 continue_watching = COALESCE(excluded.continue_watching, continue_watching),
                 streak_reminder = COALESCE(excluded.streak_reminder, streak_reminder),
-                cursor_revision = COALESCE(?, cursor_revision),
-                cursor_id = CASE WHEN ? IS NULL THEN cursor_id ELSE excluded.cursor_id END,
-                synced_at = COALESCE(excluded.synced_at, synced_at)
+                counted_at = excluded.counted_at
+            WHERE (excluded.revision, excluded.read_through, excluded.counted_at) >=
+                  (revision, read_through, COALESCE(counted_at, ''))
         """, parameters: [
             userId, state.revision, state.readThrough, state.unreadCount,
             state.settings.map { $0.continueWatching ? 1 : 0 } ?? NSNull(),
             state.settings.map { $0.streakReminder ? 1 : 0 } ?? NSNull(),
-            cursorRevision ?? NSNull(), cursorId?.uuidString.lowercased() ?? NSNull(),
-            syncedAt.map(NotificationInboxDates.string) ?? NSNull(),
-            cursorRevision ?? NSNull(), cursorRevision ?? NSNull()
+            NotificationInboxDates.string(state.serverTime ?? Date())
         ])
     }
 

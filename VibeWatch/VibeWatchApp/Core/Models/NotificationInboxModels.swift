@@ -61,6 +61,7 @@ struct NotificationInboxState: Equatable {
     let readThrough: Int64
     let unreadCount: Int
     let settings: NotificationInboxSettings?
+    var serverTime: Date?
 }
 
 /// One sync page.
@@ -265,6 +266,7 @@ extension NotificationInboxState {
         self.revision = revision
         self.readThrough = readThrough
         self.unreadCount = (json["unread_count"] as? NSNumber)?.intValue ?? 0
+        self.serverTime = NotificationInboxDates.parse(json["server_time"])
         if let settings = json["settings"] as? [String: Any],
            let continueWatching = settings["continue_watching"] as? Bool,
            let streak = settings["streak_reminder"] as? Bool {

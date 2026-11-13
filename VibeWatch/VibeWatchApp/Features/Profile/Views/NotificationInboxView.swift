@@ -52,8 +52,10 @@ struct NotificationInboxView: View {
                 now = Date()
             }
         }
-        .task(id: visibleSocialIds) {
-            guard network.isConnected, !visibleSocialIds.isEmpty else { return }
+        .task(id: InboxHydrationRequest(
+            ids: visibleSocialIds, revision: store.presentationRevision,
+            available: network.isConnected && scenePhase == .active)) {
+            guard network.isConnected, scenePhase == .active, !visibleSocialIds.isEmpty else { return }
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
             await store.hydrate(Array(visibleSocialIds))
@@ -303,6 +305,12 @@ struct NotificationInboxView: View {
 }
 
 // MARK: - Targets
+
+private struct InboxHydrationRequest: Equatable {
+    let ids: Set<UUID>
+    let revision: Int
+    let available: Bool
+}
 
 private struct InboxMediaTarget: Identifiable, Hashable {
     let type: String

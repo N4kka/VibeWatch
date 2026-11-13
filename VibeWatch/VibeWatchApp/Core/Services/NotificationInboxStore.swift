@@ -31,6 +31,7 @@ final class NotificationInboxStore: ObservableObject {
     @Published private(set) var settings: NotificationInboxSettings?
     @Published private(set) var socialCards: [UUID: NotificationInboxSocialCard] = [:]
     @Published private(set) var hydrationFailed: Set<UUID> = []
+    @Published private(set) var presentationRevision = 0
     /// Title posters keyed `"type:id"`, from the device's own catalog copies.
     @Published private(set) var posterPaths: [String: String] = [:]
 
@@ -44,13 +45,13 @@ final class NotificationInboxStore: ObservableObject {
     private let local: NotificationInboxLocalStore
     private let currentUserId: @MainActor () -> String?
     private let now: () -> Date
+    private let canHydrate: @MainActor () -> Bool
 
     /// Account-wide read watermark from the server; items at or below it are read.
     @Published private(set) var readThrough: Int64 = 0
 
     private var mirror: [NotificationInboxItem] = []
-    /// Highest revision whose items are all in the mirror: the snapshot mark-all may claim.
-    private var syncedThrough: Int64 = 0
+    private var snapshotRevision: Int64 = 0
     /// Bumped at logout so late responses cannot populate another account.
     private var generation = 0
     private var activatedUserId: String?
@@ -61,11 +62,15 @@ final class NotificationInboxStore: ObservableObject {
     init(remote: NotificationInboxRemote? = nil,
          local: NotificationInboxLocalStore? = nil,
          currentUserId: @escaping @MainActor () -> String? = { SupabaseService.shared.currentUser?.id.lowercased() },
-         now: @escaping () -> Date = Date.init) {
+         now: @escaping () -> Date = Date.init,
+         canHydrate: @escaping @MainActor () -> Bool = {
+             NetworkMonitor.shared.isConnected && UIApplication.shared.applicationState == .active
+         }) {
         self.remote = remote ?? LiveNotificationInboxRemote()
         self.local = local ?? NotificationInboxLocalStore()
         self.currentUserId = currentUserId
         self.now = now
+        self.canHydrate = canHydrate
 
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
             .sink { [weak self] _ in self?.clearSocialPresentation() }
@@ -107,7 +112,7 @@ final class NotificationInboxStore: ObservableObject {
         activatedUserId = nil
         mirror = []
         readThrough = 0
-        syncedThrough = 0
+        snapshotRevision = 0
         items = []
         unreadCount = nil
         phase = .idle
@@ -118,6 +123,7 @@ final class NotificationInboxStore: ObservableObject {
     }
 
     func clearSocialPresentation() {
+        presentationRevision += 1
         socialCards = [:]
         hydrationFailed = []
     }
@@ -148,7 +154,7 @@ final class NotificationInboxStore: ObservableObject {
         let gen = generation
         if NetworkMonitor.shared.isConnected {
             do {
-                let state = try await remote.markAllRead(through: syncedThrough)
+                let state = try await remote.markAllRead(through: snapshotRevision)
                 guard gen == generation else { return false }
                 try local.saveState(state, userId: userId)
                 await reloadFromLocal(userId: userId, generation: gen)
@@ -172,18 +178,23 @@ final class NotificationInboxStore: ObservableObject {
 
     /// Fetches social presentation for the given items, online, in bounded batches.
     func hydrate(_ ids: [UUID]) async {
+        guard canHydrate(), currentUserId() != nil, !Task.isCancelled else { return }
         let gen = generation
+        let presentation = presentationRevision
         let socialIds = Set(mirror.filter { $0.kind?.isSocial == true }.map(\.id))
         let needed = ids.filter { socialIds.contains($0) && socialCards[$0] == nil }
         for start in stride(from: 0, to: needed.count, by: Self.hydrationBatch) {
+            guard presentation == presentationRevision, canHydrate(), !Task.isCancelled else { return }
             let chunk = Array(needed[start..<min(start + Self.hydrationBatch, needed.count)])
             do {
                 let cards = try await remote.hydrate(chunk)
-                guard gen == generation else { return }
+                guard gen == generation, presentation == presentationRevision,
+                      canHydrate(), !Task.isCancelled else { return }
                 for card in cards { socialCards[card.id] = card }
                 hydrationFailed.subtract(chunk)
             } catch {
-                guard gen == generation else { return }
+                guard gen == generation, presentation == presentationRevision,
+                      canHydrate(), !Task.isCancelled else { return }
                 hydrationFailed.formUnion(chunk)
             }
         }
@@ -227,8 +238,7 @@ final class NotificationInboxStore: ObservableObject {
             do {
                 let state = try await call()
                 guard gen == generation else { return false }
-                local.remove(batch.map(\.opId))
-                try? local.saveState(state, userId: userId)
+                try local.complete(batch, state: state, userId: userId)
                 stateChanged = true
                 return true
             } catch {
@@ -290,6 +300,7 @@ final class NotificationInboxStore: ObservableObject {
     private func performRefresh() async {
         guard let userId = currentUserId() else { return }
         let gen = generation
+        defer { if gen == generation { clearSocialPresentation() } }
         if phase != .loaded { phase = .loading }
 
         await replayPending()
@@ -320,9 +331,7 @@ final class NotificationInboxStore: ObservableObject {
                     cursor = (0, nil)
                     continue
                 }
-                let changed = Set(page.items.map(\.id))
                 try local.apply(page, userId: userId, syncedAt: now())
-                socialCards = socialCards.filter { !changed.contains($0.key) }
                 if let last = page.items.last { cursor = (last.revision, last.id) }
                 if !page.hasMore { break }
             }
@@ -369,14 +378,23 @@ final class NotificationInboxStore: ObservableObject {
         let date = now()
         mirror = Array(overlaid.values)
         readThrough = meta?.state.readThrough ?? 0
-        syncedThrough = meta?.cursorRevision ?? 0
+        snapshotRevision = meta?.state.revision ?? 0
         items = mirror.filter { $0.isListed(now: date) }
         let posters = await local.posterPaths(for: items.filter { $0.kind?.isSocial == false })
         guard gen == generation else { return }
         posterPaths = posters
-        unreadCount = meta == nil ? nil : mirror.filter {
+        let localUnread = mirror.filter {
             !$0.isExpired(now: date) && $0.isUnread(readThrough: readThrough)
         }.count
+        if let meta {
+            let countedAt = meta.state.serverTime ?? meta.syncedAt ?? date
+            let mirroredUnread = stored.filter {
+                !$0.isExpired(now: countedAt) && $0.isUnread(readThrough: readThrough)
+            }.count
+            unreadCount = max(0, meta.state.unreadCount + localUnread - mirroredUnread)
+        } else {
+            unreadCount = nil
+        }
         if let base = meta?.state.settings {
             settings = NotificationInboxSettings(
                 continueWatching: pendingSettings.continueWatching ?? base.continueWatching,
