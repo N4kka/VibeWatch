@@ -108,3 +108,40 @@ run -f "$HERE/catalog_map_test.sql"
 
 echo "→ test: device token ownership across accounts"
 run -f "$HERE/register_device_test.sql"
+
+echo "→ test: notification inbox"
+run -f "$HERE/notification_inbox_test.sql"
+
+# Real concurrency needs two sessions: one publishes and holds the account lock while the other
+# likes or marks all read. These rows are committed; the cluster is thrown away afterwards.
+echo "→ test: notification inbox concurrency"
+run -f "$HERE/notification_inbox_concurrency_setup.sql" >/dev/null
+run -c "begin;
+        set local request.jwt.claim.sub = 'acac0000-0000-0000-0000-000000000002';
+        select public.toggle_activity_like((select id from public.activities
+          where user_id = 'acac0000-0000-0000-0000-000000000001'));
+        select pg_sleep(1.5);
+        commit;" >/dev/null &
+first_like=$!
+sleep 0.4
+run -c "begin;
+        set local request.jwt.claim.sub = 'acac0000-0000-0000-0000-000000000003';
+        select public.toggle_activity_like((select id from public.activities
+          where user_id = 'acac0000-0000-0000-0000-000000000001'));
+        commit;" >/dev/null
+wait "$first_like"
+
+run -c "begin;
+        insert into public.notifications (user_id, notification_type, title, body, template_key)
+        values ('acac0000-0000-0000-0000-000000000001', 'new_release', 'New release', 'x', 'new_release');
+        select pg_sleep(1.5);
+        commit;" >/dev/null &
+publisher=$!
+sleep 0.4
+run -c "begin;
+        set local request.jwt.claim.sub = 'acac0000-0000-0000-0000-000000000001';
+        select public.notification_inbox_mark_all_read(
+          (public.notification_inbox_sync(0, null, 100) ->> 'revision')::bigint);
+        commit;" >/dev/null
+wait "$publisher"
+run -f "$HERE/notification_inbox_concurrency_check.sql"
