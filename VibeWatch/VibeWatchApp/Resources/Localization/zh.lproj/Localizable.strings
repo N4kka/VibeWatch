@@ -1451,7 +1451,7 @@
 "inbox.section.earlier" = "更早";
 "inbox.empty.title" = "暂无通知";
 "inbox.empty.message" = "你收藏作品的更新和与你互动的人会显示在这里。";
-"inbox.swipeHint" = "向左滑动即可删除";
+"inbox.swipeHint" = "向左滑动删除，向右滑动标为已读或未读";
 "inbox.retention" = "通知会保留 90 天";
 "inbox.dismissed" = "通知已删除";
 "inbox.refreshFailed" = "无法刷新，正在显示已保存的通知。";
@@ -1466,6 +1466,13 @@
 "inbox.a11y.hasUnread" = "有未读通知";
 "inbox.error.changeRejected" = "部分通知更改未能保存。";
 "inbox.error.dismissFailed" = "无法删除通知。";
+"inbox.clearAll" = "全部清除";
+"inbox.clearAll.title" = "删除所有通知？";
+"inbox.clearAll.message" = "将从你的所有设备中删除，且无法撤销。";
+"inbox.clearedAll" = "已删除所有通知";
+"inbox.error.clearFailed" = "无法删除这些通知。";
+"inbox.markUnread" = "标为未读";
+"inbox.markRead" = "标为已读";
 "inbox.follower.unavailable" = "该个人资料已不可用。";
 "inbox.openFailed" = "无法打开此通知，请检查网络连接。";
 "inbox.generic" = "你有一条新动态";

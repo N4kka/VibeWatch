@@ -8,6 +8,7 @@ struct NotificationInboxRow: View {
     let item: NotificationInboxItem
     let card: NotificationInboxSocialCard?
     let posterPath: String?
+    let title: String?
     let isUnread: Bool
     let now: Date
 
@@ -21,7 +22,7 @@ struct NotificationInboxRow: View {
             leadingArtwork
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(NotificationInboxCopy.message(item: item, card: card))
+                Text(NotificationInboxCopy.message(item: item, card: card, title: title))
                     .font(.body)
                     .foregroundColor(.theme.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -84,7 +85,7 @@ struct NotificationInboxRow: View {
     private var accessibilityText: String {
         var parts: [String] = []
         if isUnread { parts.append("inbox.a11y.unread".localized) }
-        parts.append(String(NotificationInboxCopy.message(item: item, card: card).characters))
+        parts.append(String(NotificationInboxCopy.message(item: item, card: card, title: title).characters))
         if let preview = NotificationInboxCopy.commentPreview(item: item, card: card) { parts.append(preview) }
         parts.append(NotificationInboxCopy.relativeDate(item.attentionAt, now: now))
         return parts.joined(separator: ", ")
@@ -97,8 +98,13 @@ struct NotificationInboxRow: View {
 /// with Markdown emphasis; parameters never go through the Markdown parser.
 @MainActor
 enum NotificationInboxCopy {
-    static func message(item: NotificationInboxItem, card: NotificationInboxSocialCard?) -> AttributedString {
-        let params = item.templateParams
+    /// `title` is the title's name in the app language, when known; the producer wrote English.
+    static func message(item: NotificationInboxItem, card: NotificationInboxSocialCard?,
+                        title localizedTitle: String? = nil) -> AttributedString {
+        var params = item.templateParams
+        if let localizedTitle, !localizedTitle.isEmpty {
+            for key in ["title", "show"] where params[key] != nil { params[key] = localizedTitle }
+        }
         switch item.kind {
         case .newRelease:
             guard let title = params["title"], !title.isEmpty else { return format("inbox.generic") }

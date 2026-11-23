@@ -1466,7 +1466,7 @@
 "inbox.section.earlier" = "それ以前";
 "inbox.empty.title" = "お知らせはありません";
 "inbox.empty.message" = "保存した作品の最新情報や、あなたへの反応がここに表示されます。";
-"inbox.swipeHint" = "左にスワイプして削除";
+"inbox.swipeHint" = "左にスワイプで削除、右にスワイプで既読・未読を切り替え";
 "inbox.retention" = "お知らせは90日間保存されます";
 "inbox.dismissed" = "お知らせを削除しました";
 "inbox.refreshFailed" = "更新できませんでした。保存済みのお知らせを表示しています。";
@@ -1481,6 +1481,13 @@
 "inbox.a11y.hasUnread" = "未読のお知らせ";
 "inbox.error.changeRejected" = "お知らせの変更の一部を保存できませんでした。";
 "inbox.error.dismissFailed" = "お知らせを削除できませんでした。";
+"inbox.clearAll" = "すべて削除";
+"inbox.clearAll.title" = "すべてのお知らせを削除しますか？";
+"inbox.clearAll.message" = "すべてのデバイスから削除されます。この操作は取り消せません。";
+"inbox.clearedAll" = "すべてのお知らせを削除しました";
+"inbox.error.clearFailed" = "お知らせをまとめて削除できませんでした。";
+"inbox.markUnread" = "未読にする";
+"inbox.markRead" = "既読にする";
 "inbox.follower.unavailable" = "このプロフィールは利用できなくなりました。";
 "inbox.openFailed" = "このお知らせを開けませんでした。接続を確認してください。";
 "inbox.generic" = "新しいお知らせがあります";

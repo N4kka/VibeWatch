@@ -9,6 +9,7 @@ protocol NotificationInboxRemote {
     func sync(afterRevision: Int64, afterId: UUID?, limit: Int) async throws -> NotificationInboxPage
     func acknowledge(_ items: [(id: UUID, revision: Int64)]) async throws -> NotificationInboxState
     func dismiss(_ ids: [UUID]) async throws -> NotificationInboxState
+    func markUnread(_ ids: [UUID]) async throws -> NotificationInboxState
     func markAllRead(through revision: Int64) async throws -> NotificationInboxState
     func updateSettings(continueWatching: Bool?, streakReminder: Bool?) async throws -> NotificationInboxState
     func hydrate(_ ids: [UUID]) async throws -> [NotificationInboxSocialCard]
@@ -61,6 +62,10 @@ final class LiveNotificationInboxRemote: NotificationInboxRemote {
 
     func dismiss(_ ids: [UUID]) async throws -> NotificationInboxState {
         try await state("notification_inbox_dismiss", ["p_ids": ids.map { $0.uuidString.lowercased() }])
+    }
+
+    func markUnread(_ ids: [UUID]) async throws -> NotificationInboxState {
+        try await state("notification_inbox_mark_unread", ["p_ids": ids.map { $0.uuidString.lowercased() }])
     }
 
     func markAllRead(through revision: Int64) async throws -> NotificationInboxState {
@@ -203,6 +208,12 @@ final class NotificationInboxLocalStore {
                     try tx.execute("""
                         UPDATE notification_inbox_items SET dismissed = 1 WHERE user_id = ? AND id = ?
                     """, parameters: [userId, id.uuidString.lowercased()])
+                case .markUnread(let id):
+                    // The server gave the item the account revision it returned.
+                    try tx.execute("""
+                        UPDATE notification_inbox_items SET attention_revision = MAX(attention_revision, ?)
+                         WHERE user_id = ? AND id = ? AND dismissed = 0
+                    """, parameters: [state.revision, userId, id.uuidString.lowercased()])
                 case .settings:
                     break
                 }
@@ -231,7 +242,7 @@ final class NotificationInboxLocalStore {
     func posterPaths(for items: [NotificationInboxItem]) async -> [String: String] {
         var result: [String: String] = [:]
         for item in items {
-            guard let type = item.mediaType, let id = item.mediaId, let key = item.posterKey,
+            guard let type = item.mediaType, let id = item.mediaId, let key = item.mediaKey,
                   result[key] == nil else { continue }
             let rows = (try? await sqlite.queryRaw("""
                 SELECT poster_path AS path FROM list_items
@@ -267,6 +278,9 @@ final class NotificationInboxLocalStore {
             case "dismiss":
                 guard let itemId else { return nil }
                 operation = .dismiss(itemId: itemId)
+            case "mark_unread":
+                guard let itemId else { return nil }
+                operation = .markUnread(itemId: itemId)
             case "settings":
                 operation = .settings(continueWatching: Self.int64(row["continue_watching"]).map { $0 != 0 },
                                       streakReminder: Self.int64(row["streak_reminder"]).map { $0 != 0 })
@@ -278,17 +292,27 @@ final class NotificationInboxLocalStore {
     }
 
     /// Persists every operation or none. A settings edit replaces any earlier pending edit,
-    /// keeping fields it does not change.
+    /// keeping fields it does not change. A read and a mark-unread of the same item cancel each
+    /// other, so only the latest intent replays and their order never matters.
     func enqueue(_ operations: [NotificationInboxPendingOperation], userId: String, now: Date = Date()) throws {
         let createdAt = NotificationInboxDates.string(now)
         try sqlite.transaction { tx in
+            func cancel(_ type: String, item: UUID) throws {
+                try tx.execute("""
+                    DELETE FROM notification_inbox_pending WHERE user_id = ? AND op_type = ? AND item_id = ?
+                """, parameters: [userId, type, item.uuidString.lowercased()])
+            }
             for operation in operations {
                 var values: [Any] = [UUID().uuidString.lowercased(), userId]
                 switch operation {
                 case .acknowledge(let itemId, let revision):
+                    try cancel("mark_unread", item: itemId)
                     values += ["acknowledge", itemId.uuidString.lowercased(), revision, NSNull(), NSNull()]
                 case .dismiss(let itemId):
                     values += ["dismiss", itemId.uuidString.lowercased(), NSNull(), NSNull(), NSNull()]
+                case .markUnread(let itemId):
+                    try cancel("acknowledge", item: itemId)
+                    values += ["mark_unread", itemId.uuidString.lowercased(), NSNull(), NSNull(), NSNull()]
                 case .settings(let continueWatching, let streak):
                     let opId = UUID().uuidString.lowercased()
                     // At most one pending settings row exists: it absorbs the fields this edit omits.

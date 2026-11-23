@@ -1471,7 +1471,7 @@
 "inbox.section.earlier" = "Plus anciennes";
 "inbox.empty.title" = "Aucune notification";
 "inbox.empty.message" = "Les nouveautés de vos titres enregistrés et les interactions des autres apparaîtront ici.";
-"inbox.swipeHint" = "Balayez vers la gauche pour supprimer";
+"inbox.swipeHint" = "Balayez vers la gauche pour supprimer, vers la droite pour marquer comme lue ou non lue";
 "inbox.retention" = "Les notifications sont conservées 90 jours";
 "inbox.dismissed" = "Notification supprimée";
 "inbox.refreshFailed" = "Actualisation impossible. Affichage des notifications enregistrées.";
@@ -1486,6 +1486,13 @@
 "inbox.a11y.hasUnread" = "Notifications non lues";
 "inbox.error.changeRejected" = "Certaines modifications des notifications n'ont pas pu être enregistrées.";
 "inbox.error.dismissFailed" = "Impossible de supprimer la notification.";
+"inbox.clearAll" = "Tout effacer";
+"inbox.clearAll.title" = "Supprimer toutes les notifications ?";
+"inbox.clearAll.message" = "Elles seront supprimées sur tous vos appareils. Cette action est irréversible.";
+"inbox.clearedAll" = "Toutes les notifications ont été supprimées";
+"inbox.error.clearFailed" = "Impossible de supprimer les notifications.";
+"inbox.markUnread" = "Marquer comme non lue";
+"inbox.markRead" = "Marquer comme lue";
 "inbox.follower.unavailable" = "Ce profil n'est plus disponible.";
 "inbox.openFailed" = "Impossible d'ouvrir cette notification. Vérifiez votre connexion.";
 "inbox.generic" = "Vous avez une nouveauté";

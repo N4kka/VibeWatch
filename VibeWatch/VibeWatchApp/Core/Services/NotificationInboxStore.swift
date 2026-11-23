@@ -34,6 +34,8 @@ final class NotificationInboxStore: ObservableObject {
     @Published private(set) var presentationRevision = 0
     /// Title posters keyed `"type:id"`, from the device's own catalog copies.
     @Published private(set) var posterPaths: [String: String] = [:]
+    /// Title names in the app language keyed `"type:id"`; the producer's English name is the fallback.
+    @Published private(set) var localizedTitles: [String: String] = [:]
 
     private static let pageSize = 100
     private static let maxPagesPerRefresh = 30
@@ -46,6 +48,7 @@ final class NotificationInboxStore: ObservableObject {
     private let currentUserId: @MainActor () -> String?
     private let now: () -> Date
     private let canHydrate: @MainActor () -> Bool
+    private let titles: LocalizedTitleStore
 
     /// Account-wide read watermark from the server; items at or below it are read.
     @Published private(set) var readThrough: Int64 = 0
@@ -55,6 +58,8 @@ final class NotificationInboxStore: ObservableObject {
     private var staleCards: Set<UUID> = []
     /// Title keys already looked up locally, found or not.
     private var posterKeysLookedUp: Set<String> = []
+    /// Title keys already resolved, or being fetched, in the current app language.
+    private var titleKeysLookedUp: Set<String> = []
     private var snapshotRevision: Int64 = 0
     /// Bumped at logout so late responses cannot populate another account.
     private var generation = 0
@@ -69,12 +74,22 @@ final class NotificationInboxStore: ObservableObject {
          now: @escaping () -> Date = Date.init,
          canHydrate: @escaping @MainActor () -> Bool = {
              NetworkMonitor.shared.isConnected && UIApplication.shared.applicationState == .active
-         }) {
+         },
+         titles: LocalizedTitleStore? = nil) {
         self.remote = remote ?? LiveNotificationInboxRemote()
         self.local = local ?? NotificationInboxLocalStore()
         self.currentUserId = currentUserId
         self.now = now
         self.canHydrate = canHydrate
+        self.titles = titles ?? .shared
+
+        LocalizationManager.shared.$currentLanguage
+            .dropFirst()
+            .sink { [weak self] _ in
+                self?.localizedTitles = [:]
+                self?.titleKeysLookedUp = []
+            }
+            .store(in: &observers)
 
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
             .sink { [weak self] _ in self?.clearSocialPresentation() }
@@ -124,6 +139,8 @@ final class NotificationInboxStore: ObservableObject {
         settings = nil
         posterPaths = [:]
         posterKeysLookedUp = []
+        localizedTitles = [:]
+        titleKeysLookedUp = []
         clearSocialPresentation()
     }
 
@@ -159,6 +176,20 @@ final class NotificationInboxStore: ObservableObject {
         await perform([.dismiss(itemId: item.id)])
     }
 
+    /// Unread again on every device, as if it had just arrived; it keeps its place in the list.
+    func markUnread(_ item: NotificationInboxItem) async {
+        await perform([.markUnread(itemId: item.id)])
+    }
+
+    /// Dismisses everything this device has synchronized, hidden like groups included so a
+    /// re-like cannot bring one back. Later arrivals are not part of it.
+    @discardableResult
+    func clearAll() async -> Bool {
+        let date = now()
+        return await perform(mirror.filter { !$0.dismissed && !$0.isExpired(now: date) }
+            .map { .dismiss(itemId: $0.id) })
+    }
+
     /// Online: a server snapshot that also covers rows never loaded here. Offline: only what this
     /// device has synchronized, replayed later as individual acknowledgements.
     @discardableResult
@@ -170,6 +201,11 @@ final class NotificationInboxStore: ObservableObject {
                 let state = try await remote.markAllRead(through: snapshotRevision)
                 guard gen == generation else { return false }
                 try local.saveState(state, userId: userId)
+                // Mark-all is the later intent: an earlier mark-unread still waiting must not undo it.
+                local.remove(await local.pending(userId: userId).filter {
+                    if case .markUnread = $0.operation { return true }
+                    return false
+                }.map(\.opId))
                 await reloadFromLocal(userId: userId, generation: gen)
                 return true
             } catch {
@@ -219,9 +255,11 @@ final class NotificationInboxStore: ObservableObject {
     func item(id: UUID) -> NotificationInboxItem? {
         mirror.first { $0.id == id }
     }
+}
 
-    // MARK: - Pending operations
+// MARK: - Pending operations
 
+extension NotificationInboxStore {
     @discardableResult
     private func perform(_ operations: [NotificationInboxPendingOperation]) async -> Bool {
         guard let userId = currentUserId(), !operations.isEmpty else { return false }
@@ -300,6 +338,18 @@ final class NotificationInboxStore: ObservableObject {
             }
         }
 
+        let unread = pending.filter { if case .markUnread = $0.operation { return true }; return false }
+        for start in stride(from: 0, to: unread.count, by: Self.operationBatch) {
+            let batch = Array(unread[start..<min(start + Self.operationBatch, unread.count)])
+            let ids = batch.compactMap { op -> UUID? in
+                if case .markUnread(let id) = op.operation { return id }
+                return nil
+            }
+            guard await send(batch, { try await remote.markUnread(ids) }) else {
+                return await finishReplay(userId: userId, gen: gen, changed: stateChanged)
+            }
+        }
+
         if rejected {
             ToastCenter.shared.show(error: "inbox.error.changeRejected".localized)
         }
@@ -310,9 +360,11 @@ final class NotificationInboxStore: ObservableObject {
         guard changed, gen == generation else { return }
         await reloadFromLocal(userId: userId, generation: gen)
     }
+}
 
-    // MARK: - Refresh
+// MARK: - Refresh
 
+extension NotificationInboxStore {
     private func performRefresh() async {
         guard let userId = currentUserId() else { return }
         let gen = generation
@@ -385,6 +437,13 @@ final class NotificationInboxStore: ObservableObject {
                 }
             case .dismiss(let id):
                 overlaid[id]?.dismissed = true
+            case .markUnread(let id):
+                // A stand-in revision above every read; the server's own replaces it on replay.
+                if var item = overlaid[id], !item.isUnread(readThrough: meta?.state.readThrough ?? 0) {
+                    item.attentionRevision = max(item.attentionRevision, item.ackedRevision,
+                                                 meta?.state.revision ?? 0) + 1
+                    overlaid[id] = item
+                }
             case .settings(let continueWatching, let streak):
                 pendingSettings = (continueWatching ?? pendingSettings.continueWatching,
                                    streak ?? pendingSettings.streakReminder)
@@ -397,14 +456,15 @@ final class NotificationInboxStore: ObservableObject {
         snapshotRevision = meta?.state.revision ?? 0
         items = mirror.filter { $0.isListed(now: date) }
         let unseen = items.filter {
-            $0.kind?.isSocial == false && $0.posterKey.map { !posterKeysLookedUp.contains($0) } == true
+            $0.kind?.isSocial == false && $0.mediaKey.map { !posterKeysLookedUp.contains($0) } == true
         }
         if !unseen.isEmpty {
             let posters = await local.posterPaths(for: unseen)
             guard gen == generation else { return }
-            posterKeysLookedUp.formUnion(unseen.compactMap(\.posterKey))
+            posterKeysLookedUp.formUnion(unseen.compactMap(\.mediaKey))
             posterPaths.merge(posters) { _, new in new }
         }
+        await loadTitles(for: items, generation: gen)
         let localUnread = mirror.filter {
             !$0.isExpired(now: date) && $0.isUnread(readThrough: readThrough)
         }.count
@@ -425,5 +485,36 @@ final class NotificationInboxStore: ObservableObject {
             settings = nil
         }
         if phase == .idle, meta != nil { phase = .loaded }
+    }
+
+    /// Title names in the app language from the shared title cache; missing ones are fetched in
+    /// the background, once per title and language. Offline they stay pending for the next reload.
+    private func loadTitles(for items: [NotificationInboxItem], generation gen: Int) async {
+        var wanted: [String: Set<Int>] = [:]
+        for item in items where item.kind?.isSocial == false {
+            guard let type = item.mediaType, type == "movie" || type == "tv", let id = item.mediaId,
+                  let key = item.mediaKey, !titleKeysLookedUp.contains(key) else { continue }
+            wanted[type, default: []].insert(id)
+        }
+        guard !wanted.isEmpty else { return }
+        await applyCachedTitles(wanted, generation: gen)
+        guard NetworkMonitor.shared.isConnected else { return }
+        for (type, ids) in wanted { titleKeysLookedUp.formUnion(ids.map { "\(type):\($0)" }) }
+        Task { [weak self, titles] in
+            var wrote = false
+            for (type, ids) in wanted {
+                let refreshed = await titles.refreshMissing(mediaType: type, ids: ids)
+                wrote = wrote || refreshed
+            }
+            if wrote { await self?.applyCachedTitles(wanted, generation: gen) }
+        }
+    }
+
+    private func applyCachedTitles(_ wanted: [String: Set<Int>], generation gen: Int) async {
+        for (type, ids) in wanted {
+            let found = await titles.cachedTitles(mediaType: type, ids: Array(ids))
+            guard gen == generation else { return }
+            for (id, title) in found { localizedTitles["\(type):\(id)"] = title }
+        }
     }
 }

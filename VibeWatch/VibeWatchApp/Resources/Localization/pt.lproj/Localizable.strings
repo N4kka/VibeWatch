@@ -1459,7 +1459,7 @@
 "inbox.section.earlier" = "Anteriores";
 "inbox.empty.title" = "Nenhuma notificação";
 "inbox.empty.message" = "Aqui aparecerão novidades dos títulos que guardas e de quem interage contigo.";
-"inbox.swipeHint" = "Desliza para a esquerda para apagar";
+"inbox.swipeHint" = "Desliza para a esquerda para apagar e para a direita para marcar como lida ou não lida";
 "inbox.retention" = "As notificações são guardadas durante 90 dias";
 "inbox.dismissed" = "Notificação apagada";
 "inbox.refreshFailed" = "Não foi possível atualizar. A mostrar notificações guardadas.";
@@ -1474,6 +1474,13 @@
 "inbox.a11y.hasUnread" = "Notificações por ler";
 "inbox.error.changeRejected" = "Não foi possível guardar algumas alterações às notificações.";
 "inbox.error.dismissFailed" = "Não foi possível apagar a notificação.";
+"inbox.clearAll" = "Apagar tudo";
+"inbox.clearAll.title" = "Apagar todas as notificações?";
+"inbox.clearAll.message" = "Serão apagadas em todos os teus dispositivos. Esta ação não pode ser anulada.";
+"inbox.clearedAll" = "Todas as notificações foram apagadas";
+"inbox.error.clearFailed" = "Não foi possível apagar as notificações.";
+"inbox.markUnread" = "Marcar como não lida";
+"inbox.markRead" = "Marcar como lida";
 "inbox.follower.unavailable" = "Este perfil já não está disponível.";
 "inbox.openFailed" = "Não foi possível abrir esta notificação. Verifica a ligação.";
 "inbox.generic" = "Tens uma novidade";

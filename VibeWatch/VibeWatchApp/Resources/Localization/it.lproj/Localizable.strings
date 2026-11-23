@@ -1470,7 +1470,7 @@
 "inbox.section.earlier" = "Precedenti";
 "inbox.empty.title" = "Nessuna notifica";
 "inbox.empty.message" = "Qui troverai le novità sui titoli che salvi e sulle persone che interagiscono con te.";
-"inbox.swipeHint" = "Scorri a sinistra per eliminare";
+"inbox.swipeHint" = "Scorri a sinistra per eliminare, a destra per segnare come letta o non letta";
 "inbox.retention" = "Le notifiche restano disponibili per 90 giorni";
 "inbox.dismissed" = "Notifica eliminata";
 "inbox.refreshFailed" = "Aggiornamento non riuscito. Mostro le notifiche salvate.";
@@ -1485,6 +1485,13 @@
 "inbox.a11y.hasUnread" = "Notifiche non lette";
 "inbox.error.changeRejected" = "Alcune modifiche alle notifiche non sono state salvate.";
 "inbox.error.dismissFailed" = "Impossibile eliminare la notifica.";
+"inbox.clearAll" = "Elimina tutte";
+"inbox.clearAll.title" = "Eliminare tutte le notifiche?";
+"inbox.clearAll.message" = "Verranno eliminate su tutti i tuoi dispositivi. L'operazione non si può annullare.";
+"inbox.clearedAll" = "Tutte le notifiche eliminate";
+"inbox.error.clearFailed" = "Impossibile eliminare le notifiche.";
+"inbox.markUnread" = "Segna come non letta";
+"inbox.markRead" = "Segna come letta";
 "inbox.follower.unavailable" = "Questo profilo non è più disponibile.";
 "inbox.openFailed" = "Impossibile aprire questa notifica. Controlla la connessione.";
 "inbox.generic" = "Hai un nuovo aggiornamento";

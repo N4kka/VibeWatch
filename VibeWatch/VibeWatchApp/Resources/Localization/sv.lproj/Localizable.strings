@@ -1460,7 +1460,7 @@
 "inbox.section.earlier" = "Tidigare";
 "inbox.empty.title" = "Inga aviseringar";
 "inbox.empty.message" = "Här visas nyheter om titlar du sparar och personer som interagerar med dig.";
-"inbox.swipeHint" = "Svep åt vänster för att radera";
+"inbox.swipeHint" = "Svep åt vänster för att radera, åt höger för att markera som läst eller oläst";
 "inbox.retention" = "Aviseringar sparas i 90 dagar";
 "inbox.dismissed" = "Aviseringen har raderats";
 "inbox.refreshFailed" = "Det gick inte att uppdatera. Visar sparade aviseringar.";
@@ -1475,6 +1475,13 @@
 "inbox.a11y.hasUnread" = "Olästa aviseringar";
 "inbox.error.changeRejected" = "Vissa ändringar av aviseringar kunde inte sparas.";
 "inbox.error.dismissFailed" = "Det gick inte att radera aviseringen.";
+"inbox.clearAll" = "Rensa alla";
+"inbox.clearAll.title" = "Radera alla aviseringar?";
+"inbox.clearAll.message" = "De tas bort på alla dina enheter. Det går inte att ångra.";
+"inbox.clearedAll" = "Alla aviseringar har raderats";
+"inbox.error.clearFailed" = "Det gick inte att radera aviseringarna.";
+"inbox.markUnread" = "Markera som oläst";
+"inbox.markRead" = "Markera som läst";
 "inbox.follower.unavailable" = "Den här profilen är inte längre tillgänglig.";
 "inbox.openFailed" = "Det gick inte att öppna aviseringen. Kontrollera anslutningen.";
 "inbox.generic" = "Du har en ny uppdatering";

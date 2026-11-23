@@ -1398,7 +1398,7 @@
 "inbox.section.earlier" = "Tidligere";
 "inbox.empty.title" = "Ingen varsler";
 "inbox.empty.message" = "Her vises nytt om titler du lagrer og om folk som samhandler med deg.";
-"inbox.swipeHint" = "Sveip til venstre for å slette";
+"inbox.swipeHint" = "Sveip til venstre for å slette, til høyre for å merke som lest eller ulest";
 "inbox.retention" = "Varsler lagres i 90 dager";
 "inbox.dismissed" = "Varselet er slettet";
 "inbox.refreshFailed" = "Kunne ikke oppdatere. Viser lagrede varsler.";
@@ -1413,6 +1413,13 @@
 "inbox.a11y.hasUnread" = "Uleste varsler";
 "inbox.error.changeRejected" = "Noen endringer i varslene kunne ikke lagres.";
 "inbox.error.dismissFailed" = "Kunne ikke slette varselet.";
+"inbox.clearAll" = "Fjern alle";
+"inbox.clearAll.title" = "Slette alle varsler?";
+"inbox.clearAll.message" = "De fjernes på alle enhetene dine. Dette kan ikke angres.";
+"inbox.clearedAll" = "Alle varsler er slettet";
+"inbox.error.clearFailed" = "Kunne ikke slette varslene.";
+"inbox.markUnread" = "Merk som ulest";
+"inbox.markRead" = "Merk som lest";
 "inbox.follower.unavailable" = "Denne profilen er ikke lenger tilgjengelig.";
 "inbox.openFailed" = "Kunne ikke åpne varselet. Sjekk tilkoblingen.";
 "inbox.generic" = "Du har en ny oppdatering";

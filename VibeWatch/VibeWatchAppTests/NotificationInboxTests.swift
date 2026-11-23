@@ -38,6 +38,7 @@ private final class FakeRemote: NotificationInboxRemote {
     private(set) var syncCursors: [(Int64, UUID?)] = []
     private(set) var acknowledged: [[(id: UUID, revision: Int64)]] = []
     private(set) var dismissed: [[UUID]] = []
+    private(set) var markedUnread: [[UUID]] = []
     private(set) var markAllThrough: [Int64] = []
     private(set) var settingsCalls: [(Bool?, Bool?)] = []
 
@@ -79,6 +80,19 @@ private final class FakeRemote: NotificationInboxRemote {
         dismissed.append(ids)
         for id in ids { serverItems[id]?.dismissed = true }
         updateStateAfterMutation()
+        return serverState
+    }
+
+    func markUnread(_ ids: [UUID]) async throws -> NotificationInboxState {
+        try check()
+        markedUnread.append(ids)
+        let revision = serverState.revision + 1
+        for id in ids { serverItems[id]?.attentionRevision = revision }
+        let readThrough = serverState.readThrough
+        serverState = state(
+            revision: revision, readThrough: readThrough,
+            unreadCount: serverItems.values.filter { $0.isUnread(readThrough: readThrough) }.count,
+            settings: serverState.settings)
         return serverState
     }
 
@@ -244,6 +258,19 @@ final class NotificationInboxCopyTests: XCTestCase {
         XCTAssertEqual(nameRun?.inlinePresentationIntent, .stronglyEmphasized, "and keeps the template's emphasis")
     }
 
+    func testTitleInTheAppLanguageReplacesTheProducersName() {
+        let release = makeItem(revision: 1, params: ["title": "Dune"])
+        XCTAssertEqual(String(NotificationInboxCopy.message(item: release, card: nil, title: "Duna").characters),
+                       String(NotificationInboxCopy.format("inbox.newRelease", "Duna").characters))
+        XCTAssertEqual(String(NotificationInboxCopy.message(item: release, card: nil).characters),
+                       String(NotificationInboxCopy.format("inbox.newRelease", "Dune").characters),
+                       "without a localized title the producer's name stays")
+        let episode = makeItem(kind: "episode_aired", revision: 2, mediaType: "tv",
+                               params: ["show": "The Office", "episode": "S01E02"])
+        XCTAssertEqual(String(NotificationInboxCopy.message(item: episode, card: nil, title: "L'ufficio").characters),
+                       String(NotificationInboxCopy.format("inbox.episodeAired", "L'ufficio", "S01E02").characters))
+    }
+
     func testOfflineSocialCardsStayGeneric() {
         let liked = makeItem(kind: "activity_liked", revision: 1, activityId: UUID())
         let commented = makeItem(kind: "activity_commented", revision: 2, activityId: UUID(), commentId: UUID())
@@ -302,11 +329,17 @@ final class NotificationInboxStoreTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func makeStore() -> NotificationInboxStore {
+    private func makeStore(titles: LocalizedTitleStore? = nil) -> NotificationInboxStore {
         NotificationInboxStore(
             remote: remote, local: local, currentUserId: { [unowned self] in self.userId },
             now: { [unowned self] in self.clock },
-            canHydrate: { [unowned self] in self.presentationAvailable })
+            canHydrate: { [unowned self] in self.presentationAvailable },
+            titles: titles ?? titleStore(remoteTitle: nil))
+    }
+
+    private func titleStore(remoteTitle: String?) -> LocalizedTitleStore {
+        LocalizedTitleStore(sqlite: sqlite, language: { "it" },
+                            fetchRemote: { _, _ in remoteTitle }, fetchSeason: { _, _ in nil })
     }
 
     private func page(_ items: [NotificationInboxItem], revision: Int64, readThrough: Int64 = 0,
@@ -408,6 +441,88 @@ final class NotificationInboxStoreTests: XCTestCase {
         XCTAssertEqual(Set(remote.acknowledged.flatMap { $0 }.map(\.id)), Set(items.map(\.id)))
         XCTAssertEqual(store.unreadCount, 0, "successful replay must not undo the local reads")
         XCTAssertTrue(store.items.allSatisfy { !$0.isUnread(readThrough: store.readThrough) })
+    }
+
+    func testMarkUnreadShowsTheDotOfflineAndKeepsItAfterReplay() async {
+        let item = makeItem(revision: 3)
+        remote.pages = [page([item], revision: 3, readThrough: 3)]
+        let store = makeStore()
+        await store.refresh()
+        XCTAssertEqual(store.unreadCount, 0, "history read through the watermark")
+
+        remote.offline = true
+        await store.markUnread(item)
+        XCTAssertEqual(store.unreadCount, 1, "the dot appears at once, offline")
+        XCTAssertEqual(store.items.first?.isUnread(readThrough: store.readThrough), true)
+
+        remote.offline = false
+        await settle(store)
+        XCTAssertEqual(remote.markedUnread, [[item.id]])
+        XCTAssertEqual(store.items.first?.isUnread(readThrough: store.readThrough), true,
+                       "the server's revision keeps it unread once the pending change is gone")
+        XCTAssertEqual(store.unreadCount, 1)
+    }
+
+    func testAReadAfterMarkUnreadReplacesIt() async {
+        let item = makeItem(revision: 3)
+        remote.pages = [page([item], revision: 3, readThrough: 3)]
+        let store = makeStore()
+        await store.refresh()
+
+        remote.offline = true
+        await store.markUnread(item)
+        guard let shown = store.items.first else { return XCTFail("the item is listed") }
+        await store.acknowledge(shown)
+        XCTAssertEqual(store.unreadCount, 0)
+
+        remote.offline = false
+        await settle(store)
+        XCTAssertTrue(remote.markedUnread.isEmpty, "only the latest intent reaches the server")
+        XCTAssertEqual(store.unreadCount, 0)
+    }
+
+    func testOnlineMarkAllWinsOverAnEarlierPendingMarkUnread() async {
+        let item = makeItem(revision: 3)
+        remote.pages = [page([item], revision: 3, readThrough: 3)]
+        let store = makeStore()
+        await store.refresh()
+        remote.offline = true
+        await store.markUnread(item)
+        let restarted = makeStore()
+        await restarted.start()
+        XCTAssertEqual(restarted.unreadCount, 1, "the mark-unread waits durably")
+
+        remote.offline = false
+        await restarted.markAllRead()
+        XCTAssertEqual(restarted.unreadCount, 0)
+        await settle(restarted)
+        XCTAssertTrue(remote.markedUnread.isEmpty)
+        XCTAssertEqual(restarted.unreadCount, 0)
+    }
+
+    func testClearAllDismissesEverySynchronizedItemIncludingHiddenGroups() async {
+        let shown = makeItem(revision: 1)
+        let hidden = makeItem(kind: "activity_liked", revision: 2, visible: false, activityId: UUID())
+        remote.pages = [page([shown, hidden], revision: 2)]
+        let store = makeStore()
+        await store.refresh()
+        XCTAssertEqual(store.items.map(\.id), [shown.id])
+
+        let cleared = await store.clearAll()
+        XCTAssertTrue(cleared)
+        XCTAssertTrue(store.items.isEmpty)
+        await settle(store)
+        XCTAssertEqual(Set(remote.dismissed.flatMap { $0 }), [shown.id, hidden.id])
+        XCTAssertTrue(store.items.isEmpty)
+    }
+
+    func testTitlesFollowTheAppLanguageFromTheSharedCache() async {
+        let titles = titleStore(remoteTitle: "Duna")
+        _ = await titles.title(mediaType: "movie", tmdbId: 42)
+        remote.pages = [page([makeItem(revision: 1)], revision: 1)]
+        let store = makeStore(titles: titles)
+        await store.refresh()
+        XCTAssertEqual(store.localizedTitles["movie:42"], "Duna")
     }
 
     func testDismissalIsDurableAndWinsOverServerState() async {

@@ -1471,7 +1471,7 @@
 "inbox.section.earlier" = "Eerder";
 "inbox.empty.title" = "Geen meldingen";
 "inbox.empty.message" = "Hier verschijnen updates over titels die je bewaart en mensen die met je communiceren.";
-"inbox.swipeHint" = "Veeg naar links om te verwijderen";
+"inbox.swipeHint" = "Veeg naar links om te verwijderen, naar rechts om als gelezen of ongelezen te markeren";
 "inbox.retention" = "Meldingen worden 90 dagen bewaard";
 "inbox.dismissed" = "Melding verwijderd";
 "inbox.refreshFailed" = "Vernieuwen mislukt. Opgeslagen meldingen worden getoond.";
@@ -1486,6 +1486,13 @@
 "inbox.a11y.hasUnread" = "Ongelezen meldingen";
 "inbox.error.changeRejected" = "Sommige wijzigingen in meldingen konden niet worden opgeslagen.";
 "inbox.error.dismissFailed" = "Melding kon niet worden verwijderd.";
+"inbox.clearAll" = "Alles wissen";
+"inbox.clearAll.title" = "Alle meldingen verwijderen?";
+"inbox.clearAll.message" = "Ze worden op al je apparaten verwijderd. Dit kan niet ongedaan worden gemaakt.";
+"inbox.clearedAll" = "Alle meldingen verwijderd";
+"inbox.error.clearFailed" = "Meldingen konden niet worden verwijderd.";
+"inbox.markUnread" = "Markeren als ongelezen";
+"inbox.markRead" = "Markeren als gelezen";
 "inbox.follower.unavailable" = "Dit profiel is niet meer beschikbaar.";
 "inbox.openFailed" = "Melding kon niet worden geopend. Controleer je verbinding.";
 "inbox.generic" = "Je hebt een nieuwe update";

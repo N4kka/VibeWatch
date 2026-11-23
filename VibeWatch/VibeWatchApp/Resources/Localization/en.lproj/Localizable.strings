@@ -1471,7 +1471,7 @@
 "inbox.section.earlier" = "Earlier";
 "inbox.empty.title" = "No notifications";
 "inbox.empty.message" = "Updates about titles you save and people who interact with you will appear here.";
-"inbox.swipeHint" = "Swipe left to delete";
+"inbox.swipeHint" = "Swipe left to delete, right to mark as read or unread";
 "inbox.retention" = "Notifications are kept for 90 days";
 "inbox.dismissed" = "Notification deleted";
 "inbox.refreshFailed" = "Couldn't refresh. Showing saved notifications.";
@@ -1486,6 +1486,13 @@
 "inbox.a11y.hasUnread" = "Unread notifications";
 "inbox.error.changeRejected" = "Some notification changes couldn't be saved.";
 "inbox.error.dismissFailed" = "Couldn't delete the notification.";
+"inbox.clearAll" = "Clear all";
+"inbox.clearAll.title" = "Delete all notifications?";
+"inbox.clearAll.message" = "They'll be removed on all your devices. This can't be undone.";
+"inbox.clearedAll" = "All notifications deleted";
+"inbox.error.clearFailed" = "Couldn't delete the notifications.";
+"inbox.markUnread" = "Mark as unread";
+"inbox.markRead" = "Mark as read";
 "inbox.follower.unavailable" = "This profile is no longer available.";
 "inbox.openFailed" = "Couldn't open this notification. Check your connection.";
 "inbox.generic" = "You have a new update";

@@ -1462,7 +1462,7 @@
 "inbox.section.earlier" = "Daha önce";
 "inbox.empty.title" = "Bildirim yok";
 "inbox.empty.message" = "Kaydettiğin yapımlarla ilgili güncellemeler ve seninle etkileşime geçenler burada görünür.";
-"inbox.swipeHint" = "Silmek için sola kaydır";
+"inbox.swipeHint" = "Silmek için sola, okundu veya okunmadı olarak işaretlemek için sağa kaydır";
 "inbox.retention" = "Bildirimler 90 gün saklanır";
 "inbox.dismissed" = "Bildirim silindi";
 "inbox.refreshFailed" = "Yenilenemedi. Kayıtlı bildirimler gösteriliyor.";
@@ -1477,6 +1477,13 @@
 "inbox.a11y.hasUnread" = "Okunmamış bildirimler";
 "inbox.error.changeRejected" = "Bazı bildirim değişiklikleri kaydedilemedi.";
 "inbox.error.dismissFailed" = "Bildirim silinemedi.";
+"inbox.clearAll" = "Tümünü temizle";
+"inbox.clearAll.title" = "Tüm bildirimler silinsin mi?";
+"inbox.clearAll.message" = "Tüm cihazlarından silinecek. Bu işlem geri alınamaz.";
+"inbox.clearedAll" = "Tüm bildirimler silindi";
+"inbox.error.clearFailed" = "Bildirimler silinemedi.";
+"inbox.markUnread" = "Okunmadı olarak işaretle";
+"inbox.markRead" = "Okundu olarak işaretle";
 "inbox.follower.unavailable" = "Bu profil artık kullanılamıyor.";
 "inbox.openFailed" = "Bu bildirim açılamadı. Bağlantını kontrol et.";
 "inbox.generic" = "Yeni bir güncellemen var";

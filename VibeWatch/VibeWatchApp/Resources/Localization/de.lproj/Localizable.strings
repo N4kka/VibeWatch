@@ -1471,7 +1471,7 @@
 "inbox.section.earlier" = "Früher";
 "inbox.empty.title" = "Keine Mitteilungen";
 "inbox.empty.message" = "Hier erscheinen Neuigkeiten zu gespeicherten Titeln und zu Personen, die mit dir interagieren.";
-"inbox.swipeHint" = "Zum Löschen nach links wischen";
+"inbox.swipeHint" = "Zum Löschen nach links wischen, nach rechts zum Markieren als gelesen oder ungelesen";
 "inbox.retention" = "Mitteilungen werden 90 Tage lang aufbewahrt";
 "inbox.dismissed" = "Mitteilung gelöscht";
 "inbox.refreshFailed" = "Aktualisierung fehlgeschlagen. Gespeicherte Mitteilungen werden angezeigt.";
@@ -1486,6 +1486,13 @@
 "inbox.a11y.hasUnread" = "Ungelesene Mitteilungen";
 "inbox.error.changeRejected" = "Einige Änderungen an Mitteilungen konnten nicht gespeichert werden.";
 "inbox.error.dismissFailed" = "Mitteilung konnte nicht gelöscht werden.";
+"inbox.clearAll" = "Alle löschen";
+"inbox.clearAll.title" = "Alle Mitteilungen löschen?";
+"inbox.clearAll.message" = "Sie werden auf allen deinen Geräten entfernt. Das kann nicht rückgängig gemacht werden.";
+"inbox.clearedAll" = "Alle Mitteilungen gelöscht";
+"inbox.error.clearFailed" = "Mitteilungen konnten nicht gelöscht werden.";
+"inbox.markUnread" = "Als ungelesen markieren";
+"inbox.markRead" = "Als gelesen markieren";
 "inbox.follower.unavailable" = "Dieses Profil ist nicht mehr verfügbar.";
 "inbox.openFailed" = "Mitteilung konnte nicht geöffnet werden. Prüfe deine Verbindung.";
 "inbox.generic" = "Du hast eine neue Mitteilung";

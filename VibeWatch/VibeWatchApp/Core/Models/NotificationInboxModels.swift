@@ -33,7 +33,7 @@ struct NotificationInboxItem: Identifiable, Equatable {
     let createdAt: Date
     let expiresAt: Date
     let revision: Int64
-    let attentionRevision: Int64
+    var attentionRevision: Int64
     let attentionAt: Date
     var ackedRevision: Int64
     var dismissed: Bool
@@ -41,8 +41,8 @@ struct NotificationInboxItem: Identifiable, Equatable {
 
     var kind: NotificationInboxKind? { NotificationInboxKind(rawValue: kindRawValue) }
 
-    /// The title's key in `NotificationInboxStore.posterPaths`.
-    var posterKey: String? { mediaType.flatMap { type in mediaId.map { "\(type):\($0)" } } }
+    /// The title's key in `NotificationInboxStore.posterPaths` and `localizedTitles`.
+    var mediaKey: String? { mediaType.flatMap { type in mediaId.map { "\(type):\($0)" } } }
 
     func isExpired(now: Date) -> Bool { expiresAt <= now }
 
@@ -110,6 +110,7 @@ struct NotificationInboxSocialCard: Equatable {
 enum NotificationInboxPendingOperation: Equatable {
     case acknowledge(itemId: UUID, revision: Int64)
     case dismiss(itemId: UUID)
+    case markUnread(itemId: UUID)
     case settings(continueWatching: Bool?, streakReminder: Bool?)
 }
 

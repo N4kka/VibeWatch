@@ -20,6 +20,7 @@ struct NotificationInboxView: View {
     @State private var importTarget: InboxImportTarget?
     @State private var showGamification = false
     @State private var visibleSocialIds: Set<UUID> = []
+    @State private var confirmsClearAll = false
     @State private var now = Date()
 
     private static let refreshInterval: Duration = .seconds(60)
@@ -115,6 +116,12 @@ struct NotificationInboxView: View {
             if showsMarkAll && dynamicTypeSize.isAccessibilitySize {
                 markAllButton.inboxRow()
             }
+            Button("inbox.clearAll".localized, role: .destructive) { confirmsClearAll = true }
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.red)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+                .buttonStyle(.plain)
+                .inboxRow()
             ForEach(NotificationInboxSection.group(store.items, now: now, calendar: .current), id: \.section) { group in
                 Section {
                     ForEach(group.items) { item in
@@ -144,15 +151,24 @@ struct NotificationInboxView: View {
             await store.refresh()
             now = Date()
         }
+        .confirmationDialog("inbox.clearAll.title".localized, isPresented: $confirmsClearAll,
+                            titleVisibility: .visible) {
+            Button("inbox.clearAll".localized, role: .destructive) { clearAll() }
+            Button("common.cancel".localized, role: .cancel) {}
+        } message: {
+            Text("inbox.clearAll.message".localized)
+        }
     }
 
     private func row(_ item: NotificationInboxItem) -> some View {
-        Button { open(item) } label: {
+        let isUnread = item.isUnread(readThrough: store.readThrough)
+        return Button { open(item) } label: {
             NotificationInboxRow(
                 item: item,
                 card: store.socialCards[item.id],
-                posterPath: item.posterKey.flatMap { store.posterPaths[$0] },
-                isUnread: item.isUnread(readThrough: store.readThrough),
+                posterPath: item.mediaKey.flatMap { store.posterPaths[$0] },
+                title: item.mediaKey.flatMap { store.localizedTitles[$0] },
+                isUnread: isUnread,
                 now: now)
         }
         .buttonStyle(.plain)
@@ -161,6 +177,17 @@ struct NotificationInboxView: View {
             Button(role: .destructive) { remove(item) } label: {
                 Label("common.delete".localized, systemImage: "trash")
             }
+        }
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button {
+                Task {
+                    if isUnread { await store.acknowledge(item) } else { await store.markUnread(item) }
+                }
+            } label: {
+                Label(isUnread ? "inbox.markRead".localized : "inbox.markUnread".localized,
+                      systemImage: isUnread ? "envelope.open" : "envelope.badge")
+            }
+            .tint(.theme.accentOrange)
         }
         .onAppear { if item.kind?.isSocial == true { visibleSocialIds.insert(item.id) } }
         .onDisappear { visibleSocialIds.remove(item.id) }
@@ -285,6 +312,16 @@ struct NotificationInboxView: View {
     private func report(_ item: NotificationInboxItem, _ result: String) {
         AnalyticsService.shared.track(.notificationInboxNavigationResult(
             notificationType: item.kindRawValue, result: result))
+    }
+
+    private func clearAll() {
+        Task {
+            if await store.clearAll() {
+                ToastCenter.shared.show(success: "inbox.clearedAll".localized)
+            } else {
+                ToastCenter.shared.show(error: "inbox.error.clearFailed".localized)
+            }
+        }
     }
 
     private func remove(_ item: NotificationInboxItem) {

@@ -1472,7 +1472,7 @@
 "inbox.section.earlier" = "Wcześniej";
 "inbox.empty.title" = "Brak powiadomień";
 "inbox.empty.message" = "Tutaj pojawią się nowości o zapisanych tytułach i osobach, które wchodzą z Tobą w interakcję.";
-"inbox.swipeHint" = "Przesuń w lewo, aby usunąć";
+"inbox.swipeHint" = "Przesuń w lewo, aby usunąć, lub w prawo, aby oznaczyć jako przeczytane lub nieprzeczytane";
 "inbox.retention" = "Powiadomienia są przechowywane przez 90 dni";
 "inbox.dismissed" = "Usunięto powiadomienie";
 "inbox.refreshFailed" = "Nie udało się odświeżyć. Wyświetlam zapisane powiadomienia.";
@@ -1487,6 +1487,13 @@
 "inbox.a11y.hasUnread" = "Nieprzeczytane powiadomienia";
 "inbox.error.changeRejected" = "Nie udało się zapisać niektórych zmian w powiadomieniach.";
 "inbox.error.dismissFailed" = "Nie udało się usunąć powiadomienia.";
+"inbox.clearAll" = "Wyczyść wszystko";
+"inbox.clearAll.title" = "Usunąć wszystkie powiadomienia?";
+"inbox.clearAll.message" = "Zostaną usunięte ze wszystkich Twoich urządzeń. Tej operacji nie można cofnąć.";
+"inbox.clearedAll" = "Usunięto wszystkie powiadomienia";
+"inbox.error.clearFailed" = "Nie udało się usunąć powiadomień.";
+"inbox.markUnread" = "Oznacz jako nieprzeczytane";
+"inbox.markRead" = "Oznacz jako przeczytane";
 "inbox.follower.unavailable" = "Ten profil nie jest już dostępny.";
 "inbox.openFailed" = "Nie udało się otworzyć powiadomienia. Sprawdź połączenie.";
 "inbox.generic" = "Masz nową aktualizację";

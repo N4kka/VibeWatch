@@ -1466,7 +1466,7 @@
 "inbox.section.earlier" = "이전";
 "inbox.empty.title" = "알림이 없습니다";
 "inbox.empty.message" = "저장한 작품 소식과 나와 소통한 사람들의 소식이 여기에 표시됩니다.";
-"inbox.swipeHint" = "왼쪽으로 밀어서 삭제";
+"inbox.swipeHint" = "왼쪽으로 밀어서 삭제, 오른쪽으로 밀어서 읽음 또는 읽지 않음으로 표시";
 "inbox.retention" = "알림은 90일 동안 보관됩니다";
 "inbox.dismissed" = "알림을 삭제했습니다";
 "inbox.refreshFailed" = "새로고침하지 못했습니다. 저장된 알림을 표시합니다.";
@@ -1481,6 +1481,13 @@
 "inbox.a11y.hasUnread" = "읽지 않은 알림";
 "inbox.error.changeRejected" = "일부 알림 변경 사항을 저장하지 못했습니다.";
 "inbox.error.dismissFailed" = "알림을 삭제하지 못했습니다.";
+"inbox.clearAll" = "모두 지우기";
+"inbox.clearAll.title" = "모든 알림을 삭제할까요?";
+"inbox.clearAll.message" = "모든 기기에서 삭제되며 되돌릴 수 없습니다.";
+"inbox.clearedAll" = "모든 알림을 삭제했습니다";
+"inbox.error.clearFailed" = "알림을 모두 삭제하지 못했습니다.";
+"inbox.markUnread" = "읽지 않음으로 표시";
+"inbox.markRead" = "읽음으로 표시";
 "inbox.follower.unavailable" = "이 프로필은 더 이상 볼 수 없습니다.";
 "inbox.openFailed" = "이 알림을 열 수 없습니다. 연결을 확인하세요.";
 "inbox.generic" = "새로운 소식이 있습니다";

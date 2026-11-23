@@ -1473,7 +1473,7 @@
 "inbox.section.earlier" = "Tidligere";
 "inbox.empty.title" = "Ingen notifikationer";
 "inbox.empty.message" = "Her vises nyt om titler, du gemmer, og om folk, der interagerer med dig.";
-"inbox.swipeHint" = "Stryg til venstre for at slette";
+"inbox.swipeHint" = "Stryg til venstre for at slette, til højre for at markere som læst eller ulæst";
 "inbox.retention" = "Notifikationer gemmes i 90 dage";
 "inbox.dismissed" = "Notifikation slettet";
 "inbox.refreshFailed" = "Kunne ikke opdatere. Viser gemte notifikationer.";
@@ -1488,6 +1488,13 @@
 "inbox.a11y.hasUnread" = "Ulæste notifikationer";
 "inbox.error.changeRejected" = "Nogle ændringer af notifikationer kunne ikke gemmes.";
 "inbox.error.dismissFailed" = "Kunne ikke slette notifikationen.";
+"inbox.clearAll" = "Ryd alle";
+"inbox.clearAll.title" = "Slet alle notifikationer?";
+"inbox.clearAll.message" = "De fjernes på alle dine enheder. Det kan ikke fortrydes.";
+"inbox.clearedAll" = "Alle notifikationer slettet";
+"inbox.error.clearFailed" = "Kunne ikke slette notifikationerne.";
+"inbox.markUnread" = "Markér som ulæst";
+"inbox.markRead" = "Markér som læst";
 "inbox.follower.unavailable" = "Denne profil er ikke længere tilgængelig.";
 "inbox.openFailed" = "Kunne ikke åbne notifikationen. Tjek din forbindelse.";
 "inbox.generic" = "Du har en ny opdatering";
