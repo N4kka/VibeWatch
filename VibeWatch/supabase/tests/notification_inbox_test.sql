@@ -422,6 +422,53 @@ select t.eq((select import_job_id from public.notification_inbox
             'eeee0000-0000-0000-0000-000000000001'::uuid, 'import completion carries its job identity');
 
 \echo ''
+\echo '=== mark as unread'
+
+create temp table mu as
+  select i.id, i.attention_at,
+         (select id from public.notification_inbox
+           where user_id = i.user_id and kind = 'import_done') as fresh
+    from public.notification_inbox i
+   where i.user_id = 'abab0000-0000-0000-0000-000000000001' and i.kind = 'new_release';
+create temp view mu_state as
+  select i.id, i.attention_revision, i.revision, i.attention_at, i.dismissed_at,
+         i.attention_revision > greatest(i.acked_revision, a.read_through) as unread
+    from public.notification_inbox i join public.notification_inbox_accounts a using (user_id);
+create temp table mu_before as select (public.notification_inbox_sync(0, null, 1) ->> 'unread_count')::int as n;
+
+select t.is_true(not (select unread from mu_state where id = (select id from mu)),
+                 'history read through the account watermark starts read');
+select t.eq((public.notification_inbox_mark_unread(array[(select id from mu)]) ->> 'unread_count')::int,
+            (select n from mu_before) + 1, 'mark unread adds the item to the unread count');
+select t.is_true((select unread from mu_state where id = (select id from mu)),
+                 'an item read through the watermark becomes unread');
+select t.eq((select attention_at from mu_state where id = (select id from mu)), (select attention_at from mu),
+            'it stays in its place in the list');
+
+create temp table mu_rev as select revision from mu_state where id = (select fresh from mu);
+select public.notification_inbox_mark_unread(array[(select fresh from mu)]);
+select t.eq((select revision from mu_state where id = (select fresh from mu)), (select revision from mu_rev),
+            'an already unread item is left alone');
+
+select public.notification_inbox_acknowledge(jsonb_build_array(jsonb_build_object(
+  'id', (select id from mu), 'revision', (select attention_revision from mu_state where id = (select id from mu)))));
+select t.is_true(not (select unread from mu_state where id = (select id from mu)),
+                 'a later read clears it again');
+
+set local request.jwt.claim.sub = 'abab0000-0000-0000-0000-000000000006';
+select public.notification_inbox_mark_unread(array[(select id from mu)]);
+set local request.jwt.claim.sub = 'abab0000-0000-0000-0000-000000000001';
+select t.is_true(not (select unread from mu_state where id = (select id from mu)),
+                 'another account cannot mark it unread');
+
+select t.is_true(not (select unread from mu_state where id = (select id from g2)), 'a dismissed item is not unread');
+select public.notification_inbox_mark_unread(array[(select id from g2)]);
+select t.is_true((select dismissed_at is not null and not unread from mu_state where id = (select id from g2)),
+                 'dismissal wins over mark unread');
+select t.rejects($q$select public.notification_inbox_mark_unread(
+  (select array_agg(gen_random_uuid()) from generate_series(1, 101)))$q$, 'mark unread batches are bounded');
+
+\echo ''
 \echo '=== retention: 90 days from creation, read or not'
 
 update public.notification_inbox set expires_at = now() - interval '1 second'
@@ -455,6 +502,8 @@ reset role;
 set local role anon;
 select t.rejects($q$select public.notification_inbox_sync(0, null, 1)$q$, 'anon cannot sync');
 select t.rejects($q$select public.notification_inbox_activate(null)$q$, 'anon cannot activate');
+select t.rejects($q$select public.notification_inbox_mark_unread(array[gen_random_uuid()])$q$,
+                 'anon cannot mark unread');
 reset role;
 
 rollback;
