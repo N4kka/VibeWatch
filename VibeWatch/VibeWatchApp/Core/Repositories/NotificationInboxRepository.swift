@@ -231,7 +231,8 @@ final class NotificationInboxLocalStore {
     func posterPaths(for items: [NotificationInboxItem]) async -> [String: String] {
         var result: [String: String] = [:]
         for item in items {
-            guard let type = item.mediaType, let id = item.mediaId, result["\(type):\(id)"] == nil else { continue }
+            guard let type = item.mediaType, let id = item.mediaId, let key = item.posterKey,
+                  result[key] == nil else { continue }
             let rows = (try? await sqlite.queryRaw("""
                 SELECT poster_path AS path FROM list_items
                  WHERE media_id = ? AND media_type = ? AND poster_path IS NOT NULL AND poster_path <> ''
@@ -240,7 +241,7 @@ final class NotificationInboxLocalStore {
                  WHERE ? = 'tv' AND tmdb_show_id = ? AND show_poster_path IS NOT NULL
                 LIMIT 1
             """, parameters: [id, type, type, id])) ?? []
-            if let path = rows.first?["path"] as? String { result["\(type):\(id)"] = path }
+            if let path = rows.first?["path"] as? String { result[key] = path }
         }
         return result
     }

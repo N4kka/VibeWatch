@@ -151,7 +151,7 @@ struct NotificationInboxView: View {
             NotificationInboxRow(
                 item: item,
                 card: store.socialCards[item.id],
-                posterPath: posterPath(item),
+                posterPath: item.posterKey.flatMap { store.posterPaths[$0] },
                 isUnread: item.isUnread(readThrough: store.readThrough),
                 now: now)
         }
@@ -238,11 +238,6 @@ struct NotificationInboxView: View {
                 .frame(minHeight: 44)
         }
         .buttonStyle(.plain)
-    }
-
-    private func posterPath(_ item: NotificationInboxItem) -> String? {
-        guard let type = item.mediaType, let id = item.mediaId else { return nil }
-        return store.posterPaths["\(type):\(id)"]
     }
 
     private var showsMarkAll: Bool { (store.unreadCount ?? 0) > 0 }

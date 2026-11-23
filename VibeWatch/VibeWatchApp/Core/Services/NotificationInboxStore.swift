@@ -53,6 +53,8 @@ final class NotificationInboxStore: ObservableObject {
     private var mirror: [NotificationInboxItem] = []
     /// Cards shown until a refresh's revalidation replaces or removes them.
     private var staleCards: Set<UUID> = []
+    /// Title keys already looked up locally, found or not.
+    private var posterKeysLookedUp: Set<String> = []
     private var snapshotRevision: Int64 = 0
     /// Bumped at logout so late responses cannot populate another account.
     private var generation = 0
@@ -121,6 +123,7 @@ final class NotificationInboxStore: ObservableObject {
         refreshFailed = false
         settings = nil
         posterPaths = [:]
+        posterKeysLookedUp = []
         clearSocialPresentation()
     }
 
@@ -393,9 +396,15 @@ final class NotificationInboxStore: ObservableObject {
         readThrough = meta?.state.readThrough ?? 0
         snapshotRevision = meta?.state.revision ?? 0
         items = mirror.filter { $0.isListed(now: date) }
-        let posters = await local.posterPaths(for: items.filter { $0.kind?.isSocial == false })
-        guard gen == generation else { return }
-        posterPaths = posters
+        let unseen = items.filter {
+            $0.kind?.isSocial == false && $0.posterKey.map { !posterKeysLookedUp.contains($0) } == true
+        }
+        if !unseen.isEmpty {
+            let posters = await local.posterPaths(for: unseen)
+            guard gen == generation else { return }
+            posterKeysLookedUp.formUnion(unseen.compactMap(\.posterKey))
+            posterPaths.merge(posters) { _, new in new }
+        }
         let localUnread = mirror.filter {
             !$0.isExpired(now: date) && $0.isUnread(readThrough: readThrough)
         }.count

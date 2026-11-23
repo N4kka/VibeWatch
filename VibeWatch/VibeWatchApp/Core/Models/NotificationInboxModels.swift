@@ -41,6 +41,9 @@ struct NotificationInboxItem: Identifiable, Equatable {
 
     var kind: NotificationInboxKind? { NotificationInboxKind(rawValue: kindRawValue) }
 
+    /// The title's key in `NotificationInboxStore.posterPaths`.
+    var posterKey: String? { mediaType.flatMap { type in mediaId.map { "\(type):\($0)" } } }
+
     func isExpired(now: Date) -> Bool { expiresAt <= now }
 
     func isUnread(readThrough: Int64) -> Bool {
