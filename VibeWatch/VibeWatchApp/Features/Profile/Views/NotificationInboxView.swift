@@ -38,7 +38,7 @@ struct NotificationInboxView: View {
                 BackCircleButton { dismiss() }
             }
             if showsMarkAll && !dynamicTypeSize.isAccessibilitySize {
-                ToolbarItem(placement: .navigationBarTrailing) { markAllButton }
+                ToolbarItem(placement: .navigationBarTrailing) { markAllButton.buttonStyle(.plain) }
             }
         }
         .task {
@@ -114,14 +114,21 @@ struct NotificationInboxView: View {
                     .inboxRow()
             }
             if showsMarkAll && dynamicTypeSize.isAccessibilitySize {
-                markAllButton.inboxRow()
+                markAllButton.buttonStyle(.plain).toolbarGlass().inboxRow()
             }
-            Button("inbox.clearAll".localized, role: .destructive) { confirmsClearAll = true }
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(.red)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+            HStack {
+                Spacer()
+                Button(role: .destructive) { confirmsClearAll = true } label: {
+                    Text("inbox.clearAll".localized)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.red)
+                        .frame(minHeight: 44)
+                        .toolbarGlass()
+                        .contentShape(Capsule())
+                }
                 .buttonStyle(.plain)
-                .inboxRow()
+            }
+            .inboxRow()
             ForEach(NotificationInboxSection.group(store.items, now: now, calendar: .current), id: \.section) { group in
                 Section {
                     ForEach(group.items) { item in
@@ -259,12 +266,8 @@ struct NotificationInboxView: View {
             Text("inbox.markAllRead".localized)
                 .font(.subheadline.weight(.semibold))
                 .foregroundColor(.theme.accentOrange)
-                .padding(.horizontal, 12)
-                .frame(minHeight: 32)
-                .background(Capsule().fill(Color.theme.accentOrange.opacity(0.12)))
                 .frame(minHeight: 44)
         }
-        .buttonStyle(.plain)
     }
 
     private var showsMarkAll: Bool { (store.unreadCount ?? 0) > 0 }
@@ -359,6 +362,18 @@ private struct InboxImportTarget: Identifiable {
 }
 
 private extension View {
+    /// The glass the system draws around toolbar buttons, for the same buttons inside the list.
+    /// Before iOS 26 the toolbar draws none, so neither does this.
+    @ViewBuilder
+    func toolbarGlass() -> some View {
+        let capsule = padding(.horizontal, 16)
+        if #available(iOS 26.0, *) {
+            capsule.glassEffect(.regular.interactive(), in: .capsule)
+        } else {
+            capsule
+        }
+    }
+
     /// Transparent native rows: the card draws itself, the List keeps swipe and VoiceOver actions.
     func inboxRow() -> some View {
         listRowBackground(Color.clear)
