@@ -747,7 +747,24 @@ final class NotificationInboxNavigationTests: XCTestCase {
         navigation.isOwnProfilePresented = false
         navigation.ownProfileDidDismiss()
         navigation.clearActivityLinkTarget()
+        navigation.isGamificationProgressPresented = false
         try await super.tearDown()
+    }
+
+    func testAnyPushTargetWaitsForTheOwnProfileToClose() {
+        let navigation = AppNavigationManager.shared
+        navigation.presentOwnProfile(openingInbox: true)
+
+        navigation.afterOwnProfile { navigation.isGamificationProgressPresented = true }
+        XCTAssertFalse(navigation.isOwnProfilePresented)
+        XCTAssertFalse(navigation.isGamificationProgressPresented, "nothing is presented over a closing sheet")
+
+        navigation.ownProfileDidDismiss()
+        XCTAssertTrue(navigation.isGamificationProgressPresented)
+
+        navigation.isGamificationProgressPresented = false
+        navigation.afterOwnProfile { navigation.isGamificationProgressPresented = true }
+        XCTAssertTrue(navigation.isGamificationProgressPresented, "without the profile it presents at once")
     }
 
     func testAPostWaitsForTheOwnProfileToCloseThenOpensInSocial() {

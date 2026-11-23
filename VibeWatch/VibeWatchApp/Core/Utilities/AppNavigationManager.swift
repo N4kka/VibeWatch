@@ -69,8 +69,8 @@ class AppNavigationManager: ObservableObject {
     /// Open the notification inbox as soon as the own profile is on screen.
     @Published var opensInboxInProfile = false
     @Published var isGamificationProgressPresented = false
-    /// A post to show in Social once the own profile has finished closing.
-    private var postAfterProfileDismissal: ActivityLinkTarget?
+    /// What to present once the own profile has finished closing.
+    private var afterProfileDismissal: (() -> Void)?
 
     @Published var deepLinkTarget: DeepLinkTarget? = nil {
         didSet {
@@ -177,20 +177,22 @@ class AppNavigationManager: ObservableObject {
 
     /// Likes and comments live in Social: the own profile closes first, then Social shows the post.
     func openPost(_ target: ActivityLinkTarget) {
-        if isOwnProfilePresented {
-            postAfterProfileDismissal = target
-            isOwnProfilePresented = false
-        } else {
-            showPost(target)
-        }
+        afterOwnProfile { [weak self] in self?.showPost(target) }
+    }
+
+    /// Nothing can appear over the own-profile sheet: it closes first, then `present` runs.
+    func afterOwnProfile(_ present: @escaping () -> Void) {
+        guard isOwnProfilePresented else { return present() }
+        afterProfileDismissal = present
+        isOwnProfilePresented = false
     }
 
     /// The own profile's `onDismiss`: presenting before the sheet is gone would be dropped.
     func ownProfileDidDismiss() {
         opensInboxInProfile = false
-        guard let target = postAfterProfileDismissal else { return }
-        postAfterProfileDismissal = nil
-        showPost(target)
+        let present = afterProfileDismissal
+        afterProfileDismissal = nil
+        present?()
     }
 
     private func showPost(_ target: ActivityLinkTarget) {
@@ -222,18 +224,18 @@ class AppNavigationManager: ObservableObject {
 
         switch NotificationInboxDestination.of(item) {
         case .media(let type, let id):
-            deepLinkTarget = DeepLinkTarget(mediaId: id, mediaType: type)
+            afterOwnProfile { [weak self] in self?.deepLinkTarget = DeepLinkTarget(mediaId: id, mediaType: type) }
         case .post(let activityId, let commentId):
             openPost(ActivityLinkTarget(activityId: activityId, commentId: commentId))
         case .follower(let followerItemId):
             await store.hydrate([followerItemId])
             if let actor = store.socialCards[followerItemId]?.actor {
-                profileLinkTarget = ProfileLinkTarget(userId: actor.id)
+                afterOwnProfile { [weak self] in self?.profileLinkTarget = ProfileLinkTarget(userId: actor.id) }
             } else {
                 presentOwnProfile(openingInbox: true)
             }
         case .gamification:
-            isGamificationProgressPresented = true
+            afterOwnProfile { [weak self] in self?.isGamificationProgressPresented = true }
         case .importResult:
             routeLegacy(userInfo: userInfo)
         case .none:
