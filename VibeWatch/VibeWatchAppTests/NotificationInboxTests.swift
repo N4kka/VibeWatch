@@ -698,12 +698,29 @@ extension NotificationInboxStoreTests {
         let revision = store.presentationRevision
         await store.refresh()
         XCTAssertGreaterThan(store.presentationRevision, revision, "the view must rerun hydration for the same ids")
-        XCTAssertTrue(store.socialCards.isEmpty)
+        XCTAssertEqual(store.socialCards[item.id]?.commentText, "comment", "the card stays until it is revalidated")
         remote.hydrationHandler = { [unowned self] _ in [self.socialCard(item.id, preview: nil)] }
         await store.hydrate([item.id])
         XCTAssertEqual(remote.hydrationCalls, 2)
         XCTAssertEqual(store.socialCards[item.id]?.available, false)
         XCTAssertNil(store.socialCards[item.id]?.commentText)
+
+        await store.hydrate([item.id])
+        XCTAssertEqual(remote.hydrationCalls, 2, "a revalidated card is not fetched again")
+    }
+
+    func testRevalidationRemovesACardTheServerNoLongerReturns() async {
+        let item = makeItem(kind: "activity_commented", revision: 1)
+        remote.pages = [page([item], revision: 1)]
+        let store = makeStore()
+        await store.refresh()
+        remote.hydrationHandler = { [unowned self] _ in [self.socialCard(item.id, preview: "comment")] }
+        await store.hydrate([item.id])
+
+        await store.refresh()
+        remote.hydrationHandler = { _ in [] }
+        await store.hydrate([item.id])
+        XCTAssertNil(store.socialCards[item.id])
     }
 
     private func socialCard(_ id: UUID, preview: String?) -> NotificationInboxSocialCard {

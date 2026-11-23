@@ -51,6 +51,8 @@ final class NotificationInboxStore: ObservableObject {
     @Published private(set) var readThrough: Int64 = 0
 
     private var mirror: [NotificationInboxItem] = []
+    /// Cards shown until a refresh's revalidation replaces or removes them.
+    private var staleCards: Set<UUID> = []
     private var snapshotRevision: Int64 = 0
     /// Bumped at logout so late responses cannot populate another account.
     private var generation = 0
@@ -125,7 +127,15 @@ final class NotificationInboxStore: ObservableObject {
     func clearSocialPresentation() {
         presentationRevision += 1
         socialCards = [:]
+        staleCards = []
         hydrationFailed = []
+    }
+
+    /// Moderation may have changed since the cards were fetched: refetch them, but keep showing
+    /// them until the answer arrives so the list does not flash generic text.
+    private func revalidateSocialPresentation() {
+        presentationRevision += 1
+        staleCards = Set(socialCards.keys)
     }
 
     // MARK: - User actions
@@ -182,7 +192,7 @@ final class NotificationInboxStore: ObservableObject {
         let gen = generation
         let presentation = presentationRevision
         let socialIds = Set(mirror.filter { $0.kind?.isSocial == true }.map(\.id))
-        let needed = ids.filter { socialIds.contains($0) && socialCards[$0] == nil }
+        let needed = ids.filter { socialIds.contains($0) && (socialCards[$0] == nil || staleCards.contains($0)) }
         for start in stride(from: 0, to: needed.count, by: Self.hydrationBatch) {
             guard presentation == presentationRevision, canHydrate(), !Task.isCancelled else { return }
             let chunk = Array(needed[start..<min(start + Self.hydrationBatch, needed.count)])
@@ -190,7 +200,10 @@ final class NotificationInboxStore: ObservableObject {
                 let cards = try await remote.hydrate(chunk)
                 guard gen == generation, presentation == presentationRevision,
                       canHydrate(), !Task.isCancelled else { return }
-                for card in cards { socialCards[card.id] = card }
+                // A requested id missing from the answer is no longer eligible for a card.
+                let fresh = Dictionary(cards.map { ($0.id, $0) }) { _, last in last }
+                for id in chunk { socialCards[id] = fresh[id] }
+                staleCards.subtract(chunk)
                 hydrationFailed.subtract(chunk)
             } catch {
                 guard gen == generation, presentation == presentationRevision,
@@ -300,7 +313,7 @@ final class NotificationInboxStore: ObservableObject {
     private func performRefresh() async {
         guard let userId = currentUserId() else { return }
         let gen = generation
-        defer { if gen == generation { clearSocialPresentation() } }
+        defer { if gen == generation { revalidateSocialPresentation() } }
         if phase != .loaded { phase = .loading }
 
         await replayPending()
