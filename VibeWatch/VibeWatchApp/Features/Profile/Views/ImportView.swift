@@ -23,8 +23,12 @@ struct ImportView: View {
     @State private var manualSearchQuery = ""
     @StateObject private var manualSearchViewModel = SearchViewModel()
 
-    init(viewModel: ImportViewModel? = nil) {
+    /// The job a completion notification names; nil opens the import overview.
+    private let resultJobId: UUID?
+
+    init(viewModel: ImportViewModel? = nil, resultJobId: UUID? = nil) {
         self.viewModel = viewModel ?? ImportStatusCenter.shared.importViewModel
+        self.resultJobId = resultJobId
     }
 
     var body: some View {
@@ -45,7 +49,11 @@ struct ImportView: View {
             }
             .task {
                 AnalyticsService.shared.logScreenView(screenName: "Import")
-                await viewModel.loadExisting()
+                if let resultJobId {
+                    await viewModel.showResult(jobId: resultJobId.uuidString.lowercased())
+                } else {
+                    await viewModel.loadExisting()
+                }
             }
             .fileImporter(isPresented: $showPicker,
                           allowedContentTypes: [.zip]) { result in

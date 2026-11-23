@@ -21,6 +21,8 @@ export type NotificationRow = {
   created_at?: string | null
   template_key?: string | null
   template_params?: TemplateParams | null
+  inbox_item_id?: string | null
+  inbox_revision?: number | string | null
 }
 
 /**

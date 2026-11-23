@@ -12,7 +12,6 @@ struct ListsView: View {
     @State private var showAuthGate = false
     @State private var showFilters = false
     @State private var showSearch = false
-    @State private var showProfile = false
     @State private var refreshID = UUID()
     @State private var filters = GlobalDiscoveryFilters()
 
@@ -82,7 +81,7 @@ struct ListsView: View {
                 // gamification e profilo senza una seconda porta verso lo stesso sheet.
                 AppHeaderView(
                     onSearchTap: { showSearch = true },
-                    onProfileTap: { showProfile = true },
+                    onProfileTap: { AppNavigationManager.shared.presentOwnProfile() },
                     avatarURL: appState.currentUser?.avatarURL
                 )
 
@@ -111,9 +110,6 @@ struct ListsView: View {
         }
         .fullScreenCover(isPresented: $showSearch) {
             SearchView(viewModel: searchViewModel)
-        }
-        .sheet(isPresented: $showProfile) {
-            ProfileView()
         }
         .task {
             await viewModel.loadLists()

@@ -166,7 +166,7 @@ serve(async (req: Request) => {
           category: 'import_done',
           thread_id: 'import',
           template_key: 'import_done',
-          template_params: { episodes: episodi, shows: serie, pending: irrisolti },
+          template_params: { episodes: episodi, shows: serie, pending: irrisolti, job_id: corrente.id },
         })
         if (pushError) console.error(`[import-driver] push non accodata per ${corrente.id}: ${pushError.message}`)
         break

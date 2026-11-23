@@ -203,7 +203,7 @@ final class ActivityFeedViewModel: ObservableObject {
     }
 }
 
-private extension ActivityItem {
+extension ActivityItem {
     /// Copia con i contatori sociali aggiornati — l'unica parte della riga che il client ha
     /// il diritto di toccare, e solo per specchiare ciò che il server ha già deciso (o sta
     /// per decidere, nell'attimo ottimistico prima della riconciliazione).

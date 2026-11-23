@@ -154,14 +154,14 @@ class NotificationService: ObservableObject { // Conform to ObservableObject
 
         // `list_milestone` and `price_drop` are deliberately absent: neither ever had a producer,
         // and the columns are being dropped server-side once this build is the common one.
+        // The two reminder switches are absent too: they change only through the inbox settings
+        // RPC, which mirrors them here, so a stale device copy can never overwrite them.
         struct PrefsPayload: Encodable {
             let user_id: String
             let push_enabled: Bool
             let new_availability: Bool
             let new_release: Bool
             let episode_aired: Bool
-            let continue_watching: Bool
-            let streak_reminder: Bool
             // Social feed M2: le tre colonne sociali (default true lato server; qui viaggiano
             // sempre, così l'upsert non lascia mai una preferenza sociale ambigua).
             let new_follower: Bool
@@ -187,8 +187,6 @@ class NotificationService: ObservableObject { // Conform to ObservableObject
             new_availability:  prefs.enableNewAvailability,
             new_release:       prefs.enableNewRelease,
             episode_aired:     prefs.enableEpisodeAired,
-            continue_watching: prefs.enableContinueWatching,
-            streak_reminder:   prefs.enableStreakReminder,
             new_follower:      prefs.enableNewFollower,
             activity_liked:    prefs.enableActivityLiked,
             activity_commented: prefs.enableActivityCommented,

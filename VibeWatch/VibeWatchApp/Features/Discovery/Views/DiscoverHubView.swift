@@ -16,7 +16,6 @@ struct DiscoverHubView: View {
     @EnvironmentObject var appState: AppState
     @StateObject private var searchViewModel = SearchViewModel()
     @State private var showSearch = false
-    @State private var showProfile = false
 
     var body: some View {
         ZStack {
@@ -44,7 +43,7 @@ struct DiscoverHubView: View {
             // raccomandazioni, non il feed video.
             AppHeaderView(
                 onSearchTap: { showSearch = true },
-                onProfileTap: { showProfile = true },
+                onProfileTap: { AppNavigationManager.shared.presentOwnProfile() },
                 avatarURL: appState.currentUser?.avatarURL
             )
 
@@ -65,9 +64,6 @@ struct DiscoverHubView: View {
             NavigationStack {
                 ClipsSearchView(initialQuery: nil)
             }
-        }
-        .sheet(isPresented: $showProfile) {
-            ProfileView()
         }
     }
 }

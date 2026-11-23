@@ -309,6 +309,7 @@ final class LocalizationCoverageTests: XCTestCase {
         ],
         // fr: 31
         "fr": [
+            "inbox.title",
             "clips.card.addToWatchlist",
             "clips.title",
             "filters.max",

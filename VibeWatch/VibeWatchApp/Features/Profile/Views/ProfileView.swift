@@ -70,6 +70,9 @@ struct ProfileView: View {
     @State private var showUpgradePaywall = false
     @State private var selectedFavorite: ProfileFavoritesViewModel.Entry?
     @State private var pendingNotificationToggle = false
+    @ObservedObject private var inbox = NotificationInboxStore.shared
+    @ObservedObject private var navigationManager = AppNavigationManager.shared
+    @State private var showInbox = false
     @AppStorage("selectedPlatforms") private var selectedPlatformsData: Data = Data()
     @AppStorage("selectedProviderNames") private var selectedProviderNamesData: Data = Data()
     
@@ -319,7 +322,7 @@ struct ProfileView: View {
     }
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 Color.theme.background.ignoresSafeArea()
                 
@@ -330,7 +333,18 @@ struct ProfileView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(isPresented: $showInbox) {
+                NotificationInboxView(onSignIn: { showSignIn = true })
+            }
+            .onChange(of: navigationManager.opensInboxInProfile, initial: true) { _, opens in
+                guard opens else { return }
+                navigationManager.opensInboxInProfile = false
+                showInbox = true
+            }
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    inboxBell
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     if appState.isAuthenticated {
                         Button("common.edit".localized) { showEditProfile = true }
@@ -442,6 +456,33 @@ struct ProfileView: View {
         }
     }
     
+    /// Opposite Edit. The count is unread items, hidden at zero or when unknown, capped at 99+.
+    private var inboxBell: some View {
+        let count = appState.isAuthenticated ? (inbox.unreadCount ?? 0) : 0
+        return Button {
+            AnalyticsService.shared.track(.notificationInboxOpened(source: "profile_bell"))
+            showInbox = true
+        } label: {
+            Image(systemName: "bell")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(.theme.textPrimary)
+                .frame(width: 44, height: 44)
+                .overlay(alignment: .topTrailing) {
+                    if count > 0 {
+                        Text(count > 99 ? "99+" : "\(count)")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 5)
+                            .frame(minWidth: 18, minHeight: 18)
+                            .background(Capsule().fill(Color.theme.accentOrange))
+                            .offset(x: 2, y: 4)
+                    }
+                }
+        }
+        .accessibilityLabel(Text("inbox.title".localized))
+        .accessibilityValue(count > 0 ? Text(String(format: "inbox.a11y.unreadCount".localized, count)) : Text(""))
+    }
+
     private var authenticatedView: some View {
         ScrollView {
             VStack(spacing: 12) {

@@ -44,7 +44,21 @@ serve(async (req) => {
 
     if (prefsError) throw prefsError
 
-    const wanted = (optedIn ?? []).map((row: { user_id: string }) => row.user_id)
+    // The inbox reminder is its own switch and works without push permission. Those accounts get
+    // an inbox-only item through a dedicated call, so no queue row can turn into a push or email.
+    const { data: inboxOptedIn, error: inboxError } = await supabase
+      .from('notification_inbox_accounts')
+      .select('user_id')
+      .eq('streak_reminder_enabled', true)
+      .not('activated_at', 'is', null)
+
+    if (inboxError) throw inboxError
+
+    const pushUsers = new Set((optedIn ?? []).map((row: { user_id: string }) => row.user_id))
+    const inboxOnly = (inboxOptedIn ?? [])
+      .map((row: { user_id: string }) => row.user_id)
+      .filter((userId: string) => !pushUsers.has(userId))
+    const wanted = [...pushUsers, ...inboxOnly]
     if (wanted.length === 0) {
       return new Response(JSON.stringify({ created: 0, optedIn: 0 }), {
         headers: { 'Content-Type': 'application/json' },
@@ -62,7 +76,17 @@ serve(async (req) => {
     if (error) throw error
 
     let created = 0
+    let inboxOnlyCreated = 0
     for (const user of users ?? []) {
+      if (!pushUsers.has(user.user_id)) {
+        const { data: published, error: rpcError } = await supabase.rpc('notification_inbox_publish_streak', {
+          p_user: user.user_id,
+          p_days: user.current_streak,
+        })
+        if (!rpcError && published === true) inboxOnlyCreated += 1
+        continue
+      }
+
       const { error: insertError } = await supabase
         .from('notifications')
         .insert({
@@ -81,7 +105,7 @@ serve(async (req) => {
       if (!insertError) created += 1
     }
 
-    return new Response(JSON.stringify({ created, optedIn: wanted.length }), {
+    return new Response(JSON.stringify({ created, inboxOnlyCreated, optedIn: wanted.length }), {
       headers: { 'Content-Type': 'application/json' },
       status: 200,
     })

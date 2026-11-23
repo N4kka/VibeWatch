@@ -41,11 +41,6 @@ struct NotificationPreferences: Codable {
     var enableNewAvailability: Bool = true
     var enableNewRelease: Bool = true
     var enableEpisodeAired: Bool = true
-    var enableContinueWatching: Bool = true
-
-    /// Opt-in, and off by default. It used to fire at every user with a live streak who had not
-    /// opened the app that day — on its own, 92% of everything the system produced.
-    var enableStreakReminder: Bool = false
 
     // Social feed M2: i tre interruttori sociali, specchio delle colonne server
     // new_follower / activity_liked / activity_commented (default true come sul server).
@@ -74,10 +69,6 @@ struct NotificationPreferences: Codable {
             Bool.self, forKey: .enableNewRelease) ?? true
         enableEpisodeAired = try container.decodeIfPresent(
             Bool.self, forKey: .enableEpisodeAired) ?? true
-        enableContinueWatching = try container.decodeIfPresent(
-            Bool.self, forKey: .enableContinueWatching) ?? true
-        enableStreakReminder = try container.decodeIfPresent(
-            Bool.self, forKey: .enableStreakReminder) ?? false
         enableNewFollower = try container.decodeIfPresent(
             Bool.self, forKey: .enableNewFollower) ?? true
         enableActivityLiked = try container.decodeIfPresent(

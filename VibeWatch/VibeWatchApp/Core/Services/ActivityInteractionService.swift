@@ -151,6 +151,17 @@ final class ActivityInteractionService: ObservableObject {
         }
     }
 
+    /// The rows that anchor a targeted comment (its top-level parent first, then itself), online
+    /// only. Empty when the comment is no longer visible to the caller.
+    func commentAnchor(activityId: UUID, commentId: UUID) async throws -> [ActivityComment] {
+        do {
+            let rows = try await supabase.fetchActivityCommentAnchor(activityId: activityId, commentId: commentId)
+            return rows.map { comment(from: $0, activityId: activityId) }
+        } catch {
+            throw mapped(error)
+        }
+    }
+
     // MARK: - Commenti
 
     /// Nuovo commento (o reply, un livello). Scrive subito lo specchio (il filo lo mostra

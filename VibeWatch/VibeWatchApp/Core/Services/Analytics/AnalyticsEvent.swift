@@ -88,6 +88,14 @@ enum AnalyticsEvent {
 
     case notificationOpened(notificationType: String?)
     case deepLinkOpened(route: String, source: String)
+    /// `source`: profile_bell or push_digest.
+    case notificationInboxOpened(source: String)
+    /// `source`: inbox or push. Never carries names, comment text or target ids.
+    case notificationInboxItemOpened(notificationType: String, source: String)
+    case notificationInboxMarkedAllRead(unreadCount: Int, online: Bool)
+    case notificationInboxItemDismissed(notificationType: String)
+    /// `result`: opened, unavailable or failed.
+    case notificationInboxNavigationResult(notificationType: String, result: String)
 
     // MARK: Monetization (legacy names)
 
@@ -173,6 +181,11 @@ enum AnalyticsEvent {
         case .aiRecommendationOpened: return "ai_recommendation_opened"
         case .notificationOpened: return "notification_opened"
         case .deepLinkOpened: return "deep_link_opened"
+        case .notificationInboxOpened: return "notification_inbox_opened"
+        case .notificationInboxItemOpened: return "notification_inbox_item_opened"
+        case .notificationInboxMarkedAllRead: return "notification_inbox_marked_all_read"
+        case .notificationInboxItemDismissed: return "notification_inbox_item_dismissed"
+        case .notificationInboxNavigationResult: return "notification_inbox_navigation_result"
         case .paywallViewed: return "paywall_viewed"
         case .paywallDismissed: return "paywall_dismissed"
         case .paywallCTAClicked: return "paywall_cta_clicked"
@@ -313,6 +326,16 @@ enum AnalyticsEvent {
             return props
         case .deepLinkOpened(let route, let source):
             return ["route": route, "source": source]
+        case .notificationInboxOpened(let source):
+            return ["source": source]
+        case .notificationInboxItemOpened(let notificationType, let source):
+            return ["notification_type": notificationType, "source": source]
+        case .notificationInboxMarkedAllRead(let unreadCount, let online):
+            return ["unread_count": unreadCount, "online": online]
+        case .notificationInboxItemDismissed(let notificationType):
+            return ["notification_type": notificationType]
+        case .notificationInboxNavigationResult(let notificationType, let result):
+            return ["notification_type": notificationType, "result": result]
         case .paywallViewed(let source, let type):
             return ["source": source, "type": type]
         case .paywallDismissed(let source, let action):

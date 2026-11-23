@@ -34,13 +34,12 @@ struct TVShowsTrackingView: View {
     @EnvironmentObject var appState: AppState
     @StateObject private var searchViewModel = SearchViewModel()
     @State private var showSearch = false
-    @State private var showProfile = false
 
     var body: some View {
         VStack(spacing: 0) {
             AppHeaderView(
                 onSearchTap: { showSearch = true },
-                onProfileTap: { showProfile = true },
+                onProfileTap: { AppNavigationManager.shared.presentOwnProfile() },
                 avatarURL: appState.currentUser?.avatarURL
             )
             ScreenTitleHeader(
@@ -57,9 +56,6 @@ struct TVShowsTrackingView: View {
             }
             .fullScreenCover(isPresented: $showSearch) {
                 SearchView(viewModel: searchViewModel)
-            }
-            .sheet(isPresented: $showProfile) {
-                ProfileView()
             }
             .task {
                 AnalyticsService.shared.logScreenView(screenName: "TVTracking")

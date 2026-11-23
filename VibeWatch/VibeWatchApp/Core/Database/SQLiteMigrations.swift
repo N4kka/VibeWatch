@@ -8,7 +8,7 @@ extension SQLiteService {
     /// Run personalization migrations (Phase 1)
     func runPersonalizationMigrations() {
         let currentVersion = getPersonalizationMigrationVersion()
-        let latestVersion = 17
+        let latestVersion = 19
 
         guard currentVersion < latestVersion else {
             Logger.info("[SQLite] Personalization migrations already applied (version \(currentVersion))")
@@ -75,6 +75,7 @@ extension SQLiteService {
             if currentVersion < 17 {
                 try migration17_TrackingWatchlistSince()
             }
+            try migrateNotificationInbox(from: currentVersion)
 
             // Update migration version
             try migrate("""
@@ -107,6 +108,67 @@ extension SQLiteService {
     private func migration17_TrackingWatchlistSince() throws {
         Logger.info("[SQLite] Migration 17: tv_tracking.watchlist_since")
         try migrate("ALTER TABLE tv_tracking ADD COLUMN watchlist_since TEXT;")
+    }
+
+    private func migrateNotificationInbox(from version: Int) throws {
+        if version < 18 {
+            try migration18_AddNotificationInbox()
+        }
+        if version < 19 {
+            try migrate("ALTER TABLE notification_inbox_state ADD COLUMN counted_at TEXT;")
+        }
+    }
+
+    /// The notification inbox mirror: generic metadata, account state and durable pending
+    /// operations. Social identity and comment text are never stored here.
+    private func migration18_AddNotificationInbox() throws {
+        Logger.info("[SQLite] Migration 18: notification inbox")
+        try migrate("""
+            CREATE TABLE IF NOT EXISTS notification_inbox_items (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                activity_id TEXT,
+                comment_id TEXT,
+                media_type TEXT,
+                media_id INTEGER,
+                import_job_id TEXT,
+                template_key TEXT,
+                template_params TEXT,
+                legacy INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revision INTEGER NOT NULL,
+                attention_revision INTEGER NOT NULL,
+                attention_at TEXT NOT NULL,
+                acked_revision INTEGER NOT NULL DEFAULT 0,
+                dismissed INTEGER NOT NULL DEFAULT 0,
+                visible INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE INDEX IF NOT EXISTS idx_notification_inbox_items_user
+                ON notification_inbox_items(user_id, attention_at);
+            CREATE TABLE IF NOT EXISTS notification_inbox_state (
+                user_id TEXT PRIMARY KEY,
+                revision INTEGER NOT NULL,
+                read_through INTEGER NOT NULL,
+                unread_count INTEGER NOT NULL DEFAULT 0,
+                continue_watching INTEGER,
+                streak_reminder INTEGER,
+                cursor_revision INTEGER NOT NULL DEFAULT 0,
+                cursor_id TEXT,
+                synced_at TEXT
+            );
+            CREATE TABLE IF NOT EXISTS notification_inbox_pending (
+                op_id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                op_type TEXT NOT NULL,
+                item_id TEXT,
+                revision INTEGER,
+                continue_watching INTEGER,
+                streak_reminder INTEGER,
+                created_at TEXT NOT NULL
+            );
+        """)
     }
 
     private func getPersonalizationMigrationVersion() -> Int {

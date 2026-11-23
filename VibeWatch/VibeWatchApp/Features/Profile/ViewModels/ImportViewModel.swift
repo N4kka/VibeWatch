@@ -749,6 +749,16 @@ final class ImportViewModel: ObservableObject {
         }
     }
 
+    /// The report of one finished job, as named by its completion notification. An import in
+    /// progress keeps the screen: it is the newer, more relevant state.
+    func showResult(jobId: String) async {
+        switch state {
+        case .uploading, .running: return
+        case .done where doneJobId == jobId: return
+        default: await showReport(jobId: jobId, notify: false)
+        }
+    }
+
     /// Rilegge il report del job concluso a schermo — dopo un'esclusione, o al tap della
     /// push quando il report a schermo può essere invecchiato.
     func refreshReport() async {

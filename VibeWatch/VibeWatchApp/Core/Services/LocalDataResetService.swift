@@ -147,5 +147,6 @@ final class LocalDataResetService {
         ContentCacheManager.shared.clearAllCaches()
         DiscoveryPersonalizationService.shared.clearMemoryCache()
         SyncEngine.shared.resetLocalSyncState()
+        NotificationInboxStore.shared.reset()
     }
 }

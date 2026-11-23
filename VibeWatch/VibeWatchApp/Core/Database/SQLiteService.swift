@@ -111,6 +111,11 @@ enum SQLiteTable: String, CaseIterable {
     case activityCommentLikes = "activity_comment_likes"
     case activityPendingOps = "activity_pending_ops"
 
+    // Notification inbox mirror (generic metadata only) and its durable pending operations.
+    case notificationInboxItems = "notification_inbox_items"
+    case notificationInboxState = "notification_inbox_state"
+    case notificationInboxPending = "notification_inbox_pending"
+
     /// All valid table names as a Set for O(1) lookup
     static let validTableNames: Set<String> = Set(SQLiteTable.allCases.map(\.rawValue))
 

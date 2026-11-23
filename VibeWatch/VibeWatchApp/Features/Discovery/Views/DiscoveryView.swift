@@ -14,7 +14,6 @@ struct DiscoveryView: View {
     @EnvironmentObject var appState: AppState
     @EnvironmentObject var quotaManager: DailyQuotaManager
     @ObservedObject var localizationManager = LocalizationManager.shared
-    @State private var showProfile = false
     @State private var showSearch = false
     @State private var showFilters = false
     @Binding var selectedMovie: Movie?
@@ -77,9 +76,6 @@ struct DiscoveryView: View {
             // so both carousel titles (via CarouselTitleSpec) and movie/TV titles update.
             Task { await viewModel.refreshContent() }
         }
-        .sheet(isPresented: $showProfile) {
-            ProfileView()
-        }
         .sheet(isPresented: $showReleaseCalendar) {
             ReleaseCalendarView(viewModel: trackingHighlights, initialDay: releaseCalendarDay)
         }
@@ -121,7 +117,7 @@ struct DiscoveryView: View {
         .onChange(of: appState.shouldShowSignIn) {_, newValue in
             if newValue {
                 Logger.info("[DiscoveryView] Redirecting to Sign In via Profile")
-                showProfile = true
+                AppNavigationManager.shared.presentOwnProfile()
                 // Note: ProfileView will observe this same flag and open the SignIn sheet
             }
         }
@@ -168,7 +164,7 @@ struct DiscoveryView: View {
             // sempre visibile su ogni tab, e il contenuto scorre sotto di lui.
             AppHeaderView(
                 onSearchTap: { showSearch = true },
-                onProfileTap: { showProfile = true },
+                onProfileTap: { AppNavigationManager.shared.presentOwnProfile() },
                 avatarURL: appState.currentUser?.avatarURL
             )
 
