@@ -480,6 +480,7 @@
 "settings.deleteAccountFinalTitle" = "Μόνιμη διαγραφή λογαριασμού";
 "settings.deleteAccountFinalMessage" = "Είσαι απολύτως σίγουρος/η; Αυτή η ενέργεια δεν μπορεί να αναιρεθεί.";
 "settings.deleteAccountError" = "Δεν είναι δυνατή η διαγραφή του λογαριασμού αυτή τη στιγμή.";
+"settings.deleteAccountReauthRequired" = "Για λόγους ασφαλείας, αποσυνδεθείτε, συνδεθείτε ξανά και δοκιμάστε πάλι μέσα σε 15 λεπτά.";
 "settings.deleteAccountSuccess" = "Ο λογαριασμός σου διαγράφηκε.";
 "settings.deleteAccountDeleting" = "Γίνεται διαγραφή...";
 

@@ -480,6 +480,7 @@
 "settings.deleteAccountFinalTitle" = "Account definitief verwijderen";
 "settings.deleteAccountFinalMessage" = "Weet je het heel zeker? Dit kan niet ongedaan worden gemaakt.";
 "settings.deleteAccountError" = "Je account kan nu niet worden verwijderd.";
+"settings.deleteAccountReauthRequired" = "Log voor je veiligheid uit en opnieuw in, en probeer het daarna binnen 15 minuten opnieuw.";
 "settings.deleteAccountSuccess" = "Je account is verwijderd.";
 "settings.deleteAccountDeleting" = "Verwijderen…";
 

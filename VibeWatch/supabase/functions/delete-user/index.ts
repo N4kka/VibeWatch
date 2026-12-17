@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.8'
 import { storageRemovalBatches, type UserStorageObject } from './storage.ts'
+import { pseudonymFor, signedInRecently } from './guards.ts'
 import { withCors } from '../_shared/cors.ts'
 
 serve(withCors(async (req) => {
@@ -37,6 +38,15 @@ serve(withCors(async (req) => {
   }
 
   const userId = userResult.user.id
+
+  // Deleting the account is irreversible, so an access token alone is not enough: the person must
+  // have signed in within the last few minutes. A stolen or long-lived session cannot do it.
+  if (!signedInRecently(userToken, Math.floor(Date.now() / 1000))) {
+    return new Response(JSON.stringify({ error: 'reauth_required' }), {
+      headers: { 'Content-Type': 'application/json' },
+      status: 403,
+    })
+  }
 
   // Most user-owned tables carry an ON DELETE CASCADE foreign key to auth.users, so
   // auth.admin.deleteUser below clears them — inventario riverificato su pg_constraint il
@@ -104,12 +114,11 @@ serve(withCors(async (req) => {
 
   // revenuecat_webhook_logs has no foreign key either, but it holds billing records that are
   // retained for accounting purposes, so it is pseudonymized rather than deleted. The pseudonym
-  // is a SHA-256 digest of the user id: deterministic, so rows still group per (former) user,
-  // but not reversible back to the id.
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(userId))
-  const pseudonym = 'anon_' + Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
+  // is an HMAC of the user id with a server-only key: deterministic, so rows still group per
+  // (former) user, but not recomputable from the id, which is public in profiles.
+  // PSEUDONYM_HMAC_KEY is the dedicated secret; the service key is the fallback so deletion keeps
+  // working before it is set (pseudonyms then change if that key is rotated).
+  const pseudonym = await pseudonymFor(userId, Deno.env.get('PSEUDONYM_HMAC_KEY') || serviceRoleKey)
 
   const { error: pseudonymError } = await adminClient.rpc('pseudonymize_revenuecat_logs', {
     p_user_id: userId,

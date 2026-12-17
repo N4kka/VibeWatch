@@ -440,6 +440,7 @@
 "settings.deleteAccountFinalTitle" = "Удалить аккаунт навсегда";
 "settings.deleteAccountFinalMessage" = "Вы абсолютно уверены? Это действие нельзя отменить.";
 "settings.deleteAccountError" = "Не удалось удалить аккаунт сейчас.";
+"settings.deleteAccountReauthRequired" = "В целях безопасности выйдите и войдите снова, затем повторите попытку в течение 15 минут.";
 "settings.deleteAccountSuccess" = "Ваш аккаунт удалён.";
 "settings.deleteAccountDeleting" = "Удаление...";
 

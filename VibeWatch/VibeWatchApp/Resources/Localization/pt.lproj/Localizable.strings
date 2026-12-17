@@ -440,6 +440,7 @@
 "settings.deleteAccountFinalTitle" = "Excluir conta permanentemente";
 "settings.deleteAccountFinalMessage" = "Você tem certeza absoluta? Esta ação não pode ser desfeita.";
 "settings.deleteAccountError" = "Não foi possível excluir a conta no momento.";
+"settings.deleteAccountReauthRequired" = "Por segurança, saia e entre novamente na sua conta, depois tente de novo em até 15 minutos.";
 "settings.deleteAccountSuccess" = "Sua conta foi excluída.";
 "settings.deleteAccountDeleting" = "Excluindo...";
 

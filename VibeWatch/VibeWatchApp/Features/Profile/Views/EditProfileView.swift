@@ -477,7 +477,11 @@ struct EditProfileView: View {
             dismiss()
         } catch {
             Logger.error("[EditProfile] Account deletion failed: \(error.localizedDescription)")
-            errorMessage = "settings.deleteAccountError".localized
+            if case AppAuthError.reauthenticationRequired = error {
+                errorMessage = "settings.deleteAccountReauthRequired".localized
+            } else {
+                errorMessage = "settings.deleteAccountError".localized
+            }
         }
     }
 }

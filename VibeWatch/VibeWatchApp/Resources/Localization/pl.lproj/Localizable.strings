@@ -480,6 +480,7 @@
 "settings.deleteAccountFinalTitle" = "Trwale usuń konto";
 "settings.deleteAccountFinalMessage" = "Czy jesteś absolutnie pewien(-a)? Tej czynności nie można cofnąć.";
 "settings.deleteAccountError" = "Nie można teraz usunąć konta.";
+"settings.deleteAccountReauthRequired" = "Ze względów bezpieczeństwa wyloguj się i zaloguj ponownie, a potem spróbuj jeszcze raz w ciągu 15 minut.";
 "settings.deleteAccountSuccess" = "Twoje konto zostało usunięte.";
 "settings.deleteAccountDeleting" = "Usuwanie...";
 

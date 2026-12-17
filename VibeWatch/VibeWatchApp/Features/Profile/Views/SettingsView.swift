@@ -584,8 +584,14 @@ struct SettingsView: View {
                 dismiss()
             }
         } catch {
+            let message: String
+            if case AppAuthError.reauthenticationRequired = error {
+                message = "settings.deleteAccountReauthRequired".localized
+            } else {
+                message = "settings.deleteAccountError".localized
+            }
             await MainActor.run {
-                deletionError = "settings.deleteAccountError".localized
+                deletionError = message
                 showDeleteAccountPanel = false
                 showDeleteAccountConfirmation = false
             }

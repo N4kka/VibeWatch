@@ -481,6 +481,7 @@
 "settings.deleteAccountFinalTitle" = "Konto dauerhaft löschen";
 "settings.deleteAccountFinalMessage" = "Bist du dir absolut sicher? Diese Aktion kann nicht rückgängig gemacht werden.";
 "settings.deleteAccountError" = "Konto kann derzeit nicht gelöscht werden.";
+"settings.deleteAccountReauthRequired" = "Melde dich aus Sicherheitsgründen ab und wieder an und versuche es dann innerhalb von 15 Minuten erneut.";
 "settings.deleteAccountSuccess" = "Dein Konto wurde gelöscht.";
 "settings.deleteAccountDeleting" = "Wird gelöscht...";
 

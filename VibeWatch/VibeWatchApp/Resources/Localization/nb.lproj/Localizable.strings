@@ -393,6 +393,7 @@
 "settings.deleteAccountFinalTitle" = "Slett kontoen permanent";
 "settings.deleteAccountFinalMessage" = "Er du helt sikker? Denne handlingen kan ikke gjøres ugjort.";
 "settings.deleteAccountError" = "Det er ikke mulig å slette kontoen akkurat nå.";
+"settings.deleteAccountReauthRequired" = "Av sikkerhetshensyn må du logge ut og inn igjen, og deretter prøve på nytt innen 15 minutter.";
 "settings.deleteAccountSuccess" = "Kontoen din ble slettet.";
 "settings.deleteAccountDeleting" = "Sletter...";
 "profile.upgradePro.title" = "Oppgrader til Pro";

@@ -480,6 +480,7 @@
 "settings.deleteAccountFinalTitle" = "Poista tili pysyvästi";
 "settings.deleteAccountFinalMessage" = "Oletko aivan varma? Tätä toimintoa ei voi perua.";
 "settings.deleteAccountError" = "Tiliä ei voi poistaa juuri nyt.";
+"settings.deleteAccountReauthRequired" = "Kirjaudu turvallisuussyistä ulos ja takaisin sisään ja yritä sitten uudelleen 15 minuutin kuluessa.";
 "settings.deleteAccountSuccess" = "Tilisi poistettiin.";
 "settings.deleteAccountDeleting" = "Poistetaan...";
 
