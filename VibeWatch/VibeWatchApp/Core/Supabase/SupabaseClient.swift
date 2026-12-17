@@ -104,39 +104,15 @@ class SupabaseService: ObservableObject {
         }
     }
 
-    /// Best-effort: reset the remote `user_ai_token_usage` row to 0 (used when local midnight passes).
-    private func resetRemoteAITokenUsageIfPossible(userId: String) async {
-        guard let client else { return }
-
-        // Goes through the reset_ai_token_usage RPC rather than a table update: the previous direct
-        // .update() sent tokens_used_today (a local-only column; the remote schema uses
-        // total_tokens_used) and could not create today's row at all, since the table has no INSERT
-        // RLS policy. The RPC upserts under SECURITY DEFINER and only touches the caller's own row.
-        guard let uuid = UUID(uuidString: normalizeUserId(userId)) else {
-            Logger.warning("[Supabase] Skipping remote AI token reset: invalid user id \(userId)")
-            return
-        }
-
-        struct ResetRequest: Encodable {
-            let p_user_id: UUID
-        }
-
-        do {
-            try await client.rpc("reset_ai_token_usage", params: ResetRequest(p_user_id: uuid)).execute()
-        } catch {
-            // Ignore: offline / RLS / schema differences should not break local quota behavior.
-            Logger.warning("[Supabase] Failed to reset remote AI token usage: \(error.localizedDescription)")
-        }
-    }
+    // Il contatore remoto non si azzera piu' dal client: lo scrive solo cerebras-proxy, una riga
+    // per giorno (UTC), quindi il giorno nuovo parte da zero senza che nessuno lo resetti. La RPC
+    // reset_ai_token_usage permetteva a chiunque di azzerarsi la quota a piacere (audit 2026-12).
 
     /// Called by app-level day-change handlers to enforce local-midnight reset.
     func handleLocalDayBoundaryForCurrentUser() async {
         guard let userId = currentUser?.id else { return }
         let normalized = normalizeUserId(userId)
-        let state = await normalizeLocalAITokenUsageForToday(userId: normalized)
-        if state?.didResetForNewDay == true {
-            await resetRemoteAITokenUsageIfPossible(userId: normalized)
-        }
+        _ = await normalizeLocalAITokenUsageForToday(userId: normalized)
     }
     
     private enum PullConflictPolicy {
@@ -1265,10 +1241,7 @@ class SupabaseService: ObservableObject {
         }
 
         let normalizedUserId = userId.uuidString.lowercased()
-        let state = await normalizeLocalAITokenUsageForToday(userId: normalizedUserId)
-        if state?.didResetForNewDay == true {
-            await resetRemoteAITokenUsageIfPossible(userId: normalizedUserId)
-        }
+        _ = await normalizeLocalAITokenUsageForToday(userId: normalizedUserId)
         
         struct GetUsageRequest: Encodable {
             let p_user_id: UUID

@@ -56,10 +56,18 @@ export const FILE_USER = 'user.csv'
 // riciclano. La decompressione è comunque il costo minore del giro — la rete lo è di più.
 configure({ useWebWorkers: false })
 
+// Tetti sulla dimensione DECOMPRESSA. Lo ZIP caricato pesa al massimo 200 MB (limite del bucket),
+// ma decomprimendolo in memoria una "zip bomb" di pochi MB puo' diventare gigabyte e uccidere la
+// funzione. Gli export reali di TV Time stanno largamente sotto: il CSV piu' grosso e' quello degli
+// episodi visti, qualche decina di MB per chi ha anni di storico.
+export const MAX_ENTRY_BYTES = 150 * 1024 * 1024
+export const MAX_TOTAL_BYTES = 300 * 1024 * 1024
+
 /** Legge i CSV che interessano da uno ZIP, ignorando percorsi e maiuscole. */
 export async function readCsvEntries(zip: Blob, wanted: string[]): Promise<Map<string, Row[]>> {
   const reader = new ZipReader(new BlobReader(zip))
   const out = new Map<string, Row[]>()
+  let totalBytes = 0
 
   try {
     for (const entry of await reader.getEntries()) {
@@ -67,6 +75,13 @@ export async function readCsvEntries(zip: Blob, wanted: string[]): Promise<Map<s
       const base = entry.filename.split('/').pop()?.toLowerCase() ?? ''
       const match = wanted.find((w) => w.toLowerCase() === base)
       if (!match || !entry.getData) continue
+
+      // La dimensione dichiarata nell'intestazione. Un archivio costruito apposta puo' dichiarare
+      // il falso, ma questo ferma le zip bomb comuni a costo zero, prima di decomprimere.
+      totalBytes += entry.uncompressedSize
+      if (entry.uncompressedSize > MAX_ENTRY_BYTES || totalBytes > MAX_TOTAL_BYTES) {
+        throw new Error(`archivio troppo grande da decomprimere (${base})`)
+      }
 
       const text = await entry.getData(new TextWriter())
       // `skipFirstRow` usa la prima riga come intestazione: è il formato di questi export.
