@@ -1,4 +1,4 @@
--- Test delle correzioni dell'audit di sicurezza (migration 20261217120000).
+-- Test delle correzioni dell'audit di sicurezza (migration 20261217143206).
 --
 -- Si esegue con supabase/tests/run.sh. Una asserzione fallita interrompe tutto.
 
