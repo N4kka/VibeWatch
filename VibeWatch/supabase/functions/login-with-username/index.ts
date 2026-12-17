@@ -34,13 +34,20 @@ const SUPABASE_ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
 // un dizionario. Fallisce chiuso: se il contatore non risponde, non si tenta il login.
 const LOGIN_ATTEMPTS_PER_HOUR = 30
 
-async function trySpendLogin(req: Request): Promise<boolean> {
+// 10 tentativi l'ora per username, da qualunque IP. Il tetto per IP da solo non basta: l'IP viene
+// da `x-forwarded-for` (`callerKey`), e se il chiamante riesce a scriverne il primo valore cambia
+// IP a ogni richiesta. Contare anche sullo username chiude il dizionario contro un account preciso,
+// qualunque cosa dica l'header. Si conta anche per username inesistenti: rifiutare solo quelli
+// esistenti sarebbe di nuovo un oracolo.
+const LOGIN_ATTEMPTS_PER_USERNAME_PER_HOUR = 10
+
+async function trySpendLogin(scope: string, limit: number): Promise<boolean> {
   const supabase = adminClient()
   const { data, error } = await supabase.rpc('api_proxy_try_spend', {
     p_provider: 'auth_login',
-    p_scope: callerKey(req),
+    p_scope: scope,
     p_window_start: floorToHour(new Date()),
-    p_limit: LOGIN_ATTEMPTS_PER_HOUR,
+    p_limit: limit,
   })
   if (error) {
     console.error(`[login-with-username] budget check failed, refusing: ${error.message}`)
@@ -69,7 +76,7 @@ serve(withCors(async (req: Request) => {
     return jsonResponse({ error: 'invalid_request' }, 400)
   }
 
-  if (!(await trySpendLogin(req))) {
+  if (!(await trySpendLogin(callerKey(req), LOGIN_ATTEMPTS_PER_HOUR))) {
     return jsonResponse({ error: 'too_many_attempts' }, 429)
   }
 
@@ -77,6 +84,10 @@ serve(withCors(async (req: Request) => {
     // Uno username fuori forma non esiste per definizione, ma la risposta e' la stessa di una
     // password sbagliata — e si paga comunque il tentativo nel budget, come tutti.
     return jsonResponse(INVALID_CREDENTIALS, 400)
+  }
+
+  if (!(await trySpendLogin(`username:${parsed.username}`, LOGIN_ATTEMPTS_PER_USERNAME_PER_HOUR))) {
+    return jsonResponse({ error: 'too_many_attempts' }, 429)
   }
 
   // La risoluzione, con la chiave di servizio. L'email non sta piu' su `profiles`: era una

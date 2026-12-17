@@ -200,16 +200,57 @@ export function messagesWithSystemPrompt(
     : [system, ...messages]
 }
 
+// Limiti per richiesta. Senza, il corpo del client arrivava a Vertex cosi' com'era: chiunque con un
+// account poteva chiedere `max_tokens` enormi, `n` risposte, o un contesto da centinaia di KB, e
+// una manciata di richieste bastava a consumare GLOBAL_DAILY_TOKEN_BUDGET per tutti.
+// I tetti stanno sopra a cio' che i client mandano davvero (chat 1024, aux al massimo 500).
+export const MAX_OUTPUT_TOKENS: Record<QuotaBucket, number> = { chat: 1024, aux: 600 }
+export const MAX_MESSAGES = 60
+export const MAX_TOTAL_CHARS = 60_000
+const ALLOWED_ROLES = new Set(["system", "user", "assistant"])
+
+/// I messaggi come li accetta il gateway: ruoli noti, contenuto testo (o null, come lo manda iOS
+/// per un turno vuoto), dentro i limiti. `null` = richiesta da rifiutare con 400.
+export function validMessages(messages: unknown): Array<{ role: string; content: string | null }> | null {
+  if (!Array.isArray(messages) || messages.length === 0 || messages.length > MAX_MESSAGES) return null
+  let total = 0
+  const out: Array<{ role: string; content: string | null }> = []
+  for (const m of messages) {
+    if (!m || typeof m !== "object") return null
+    const { role, content } = m as { role?: unknown; content?: unknown }
+    if (typeof role !== "string" || !ALLOWED_ROLES.has(role)) return null
+    if (content !== null && content !== undefined && typeof content !== "string") return null
+    const text = typeof content === "string" ? content : null
+    total += text?.length ?? 0
+    if (total > MAX_TOTAL_CHARS) return null
+    out.push({ role, content: text })
+  }
+  return out
+}
+
+function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.min(Math.max(value, min), max)
+    : fallback
+}
+
+/// Il corpo che va a monte, costruito da zero: dal client si prendono solo i messaggi validati,
+/// `temperature` e `max_tokens` (entrambi entro limiti). Tutto il resto, `n`, `tools`, `stream`,
+/// `model` compreso, lo decide il gateway. `null` = messaggi non validi.
 export function requestBodyForUpstream(
   parsed: Record<string, unknown>,
   bucket: QuotaBucket,
-): Record<string, unknown> {
-  // Il campo "feature" e un dettaglio del gateway: non va inoltrato a monte.
-  const { feature: _feature, ...rest } = parsed
+): Record<string, unknown> | null {
+  const messages = validMessages(parsed.messages)
+  if (messages === null) return null
+  const maxTokens = MAX_OUTPUT_TOKENS[bucket]
   return {
-    ...rest,
-    messages: messagesWithSystemPrompt(parsed.messages, bucket),
+    messages: messagesWithSystemPrompt(messages, bucket),
     model: modelForBucket(bucket),
+    temperature: clampNumber(parsed.temperature, 0, 1.5, 0.7),
+    max_tokens: Math.round(clampNumber(parsed.max_tokens, 1, maxTokens, maxTokens)),
+    n: 1,
+    stream: false,
     // Valori validi: minimal|low|medium|high ("none" non esiste). Con "minimal" la latenza
     // mediana misurata e' 1,8s; e' anche il motivo per cui il turno utente deve portare i
     // dati (titolo, filmografia, lingua) invece di farli ricordare al modello.

@@ -112,6 +112,9 @@ run -f "$HERE/register_device_test.sql"
 echo "→ test: notification inbox"
 run -f "$HERE/notification_inbox_test.sql"
 
+echo "→ test: correzioni dell'audit di sicurezza"
+run -f "$HERE/security_audit_test.sql"
+
 # Real concurrency needs two sessions: one publishes and holds the account lock while the other
 # likes or marks all read. These rows are committed; the cluster is thrown away afterwards.
 echo "→ test: notification inbox concurrency"

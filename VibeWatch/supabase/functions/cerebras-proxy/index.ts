@@ -6,13 +6,10 @@ import {
   QuotaBucket,
   bucketForRequest,
   dailyLimitForTier,
-  hasReachedDailyLimit,
   isRetryable,
   isUpstreamCapacity,
   parseRequestBody,
   requestBodyForUpstream,
-  usageCountForToday,
-  usageDayKey,
 } from './quota.ts'
 import { withCors } from '../_shared/cors.ts'
 import { fetchIsProFromRevenueCat } from '../_shared/revenuecat.ts'
@@ -153,70 +150,52 @@ async function isProUser(userId: string): Promise<boolean> {
   return lookup
 }
 
-async function requestsUsedToday(
+// La quota si prenota PRIMA di chiamare Vertex, con un incremento atomico: log_ai_request_usage
+// fa l'upsert su (user_id, usage_date) e restituisce il totale nuovo. Leggere e poi contare dopo
+// la risposta lasciava passare tutte le richieste partite in parallelo. `null` = il contatore non
+// risponde, e senza contatore non si spende (fail-closed, come i proxy di _shared/proxy.ts).
+async function reserveRequest(
   adminSupabase: SupabaseAdminClient,
   userId: string,
-  todayKey: string,
   bucket: QuotaBucket,
-): Promise<number> {
+): Promise<number | null> {
   try {
-    // Filtrare per usage_date e' essenziale: la PK e' (user_id, usage_date), quindi un utente ha
-    // una riga per giorno e un .limit(1) senza filtro puo' pescare la riga di ieri (conteggio 0).
-    const { data, error } = await adminSupabase
-      .from('user_ai_token_usage')
-      .select('request_count, aux_request_count, usage_date, last_updated')
-      .eq('user_id', userId)
-      .eq('usage_date', todayKey)
-      .limit(1)
-
-    if (error) {
-      console.warn('Failed to read AI request usage:', error.message)
-      return 0
+    const { data, error } = await adminSupabase.rpc('log_ai_request_usage', {
+      p_user_id: userId,
+      p_bucket: bucket,
+    })
+    if (error || typeof data !== 'number') {
+      console.error('AI request reservation failed:', error?.message ?? data)
+      return null
     }
-
-    return usageCountForToday(data?.[0] ?? null, todayKey, bucket)
+    return data
   } catch (error) {
-    console.warn('Failed to read AI request usage:', error)
+    console.error('AI request reservation failed:', error)
+    return null
   }
-
-  if (bucket === 'chat') {
-    try {
-      const { data, error } = await adminSupabase.rpc('get_ai_token_usage', {
-        p_user_id: userId,
-      })
-      if (!error && typeof data === 'number') {
-        return data
-      }
-    } catch (_) {
-      // Ignore: quota should fail open if both tracking paths are unavailable.
-    }
-  }
-
-  return 0
 }
 
-async function recordSuccessfulRequest(
+// Restituisce l'unita' prenotata quando la richiesta non ha prodotto una risposta: un upstream
+// rotto non deve consumare la quota di chi aspetta.
+async function refundRequest(
   adminSupabase: SupabaseAdminClient,
   userId: string,
   bucket: QuotaBucket,
 ) {
-  // Single writer for the daily request counters: the log_ai_request_usage RPC increments the
-  // bucket's column atomically on (user_id, usage_date), so it needs no read-modify-write.
   try {
-    const { error } = await adminSupabase.rpc('log_ai_request_usage', {
+    const { error } = await adminSupabase.rpc('refund_ai_request_usage', {
       p_user_id: userId,
       p_bucket: bucket,
     })
-    if (error) {
-      console.warn('AI request usage logging failed:', error.message)
-    }
+    if (error) console.warn('AI request refund failed:', error.message)
   } catch (error) {
-    console.warn('AI request usage logging failed:', error)
+    console.warn('AI request refund failed:', error)
   }
 }
 
 // Circuit breaker sul budget giornaliero di token (vedi GLOBAL_DAILY_TOKEN_BUDGET): oltre la
-// soglia il proxy smette di inoltrare. Fail-open: se la lettura fallisce non si blocca il traffico.
+// soglia il proxy smette di inoltrare. Fail-closed: se la lettura fallisce il budget si considera
+// esaurito, perche' un contatore rotto non deve diventare spesa senza tetto.
 async function globalTokensUsedToday(adminSupabase: SupabaseAdminClient): Promise<number> {
   try {
     const { data, error } = await adminSupabase.rpc('get_ai_global_tokens_today')
@@ -229,7 +208,7 @@ async function globalTokensUsedToday(adminSupabase: SupabaseAdminClient): Promis
   } catch (error) {
     console.warn('Failed to read global AI token usage:', error)
   }
-  return 0
+  return Number.POSITIVE_INFINITY
 }
 
 async function recordGlobalTokens(adminSupabase: SupabaseAdminClient, tokens: number) {
@@ -284,25 +263,17 @@ serve(withCors(async (req) => {
       return jsonResponse({ error: 'Invalid JSON request body' }, 400)
     }
     const bucket = bucketForRequest(parsedBody)
-
-    const adminSupabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
-    const todayKey = usageDayKey()
-    const isPro = await isProUser(userId)
-    const usedToday = await requestsUsedToday(adminSupabase, userId, todayKey, bucket)
-    const dailyLimit = dailyLimitForTier(isPro, bucket)
-
-    if (hasReachedDailyLimit(usedToday, isPro, bucket)) {
-      return jsonResponse({
-        error: 'Daily AI request limit reached',
-        requestsUsedToday: usedToday,
-        dailyLimit,
-        isPro,
-        bucket,
-      }, 429)
+    const upstreamBody = requestBodyForUpstream(parsedBody, bucket)
+    if (upstreamBody === null) {
+      return jsonResponse({ error: 'Invalid messages' }, 400)
     }
 
+    const adminSupabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+    const isPro = await isProUser(userId)
+    const dailyLimit = dailyLimitForTier(isPro, bucket)
+
     // Circuit breaker sul credito Vertex: oltre la soglia si smette di inoltrare per tutti,
-    // a prescindere dalle quote individuali.
+    // a prescindere dalle quote individuali. Prima della prenotazione, cosi' non tocca la quota.
     const globalTokens = await globalTokensUsedToday(adminSupabase)
     if (globalTokens > GLOBAL_DAILY_TOKEN_BUDGET) {
       return jsonResponse({
@@ -311,12 +282,37 @@ serve(withCors(async (req) => {
       }, 429)
     }
 
-    // 4. Forward request upstream, con model e system prompt scelti dal gateway.
-    const upstreamResp = await callVertex(JSON.stringify(requestBodyForUpstream(parsedBody, bucket)))
-    const respBody = await upstreamResp.text()
+    // 4. Prenota una richiesta. Il totale restituito include questa: oltre il limite si
+    // restituisce l'unita' e si risponde 429, come prima.
+    const requestsUsed = await reserveRequest(adminSupabase, userId, bucket)
+    if (requestsUsed === null) {
+      return jsonResponse({ error: 'quota_unavailable' }, 503)
+    }
+    if (requestsUsed > dailyLimit) {
+      await refundRequest(adminSupabase, userId, bucket)
+      return jsonResponse({
+        error: 'Daily AI request limit reached',
+        requestsUsedToday: requestsUsed - 1,
+        dailyLimit,
+        isPro,
+        bucket,
+      }, 429)
+    }
+
+    // 5. Forward request upstream, con model, limiti e system prompt scelti dal gateway.
+    let upstreamResp: Response
+    let respBody: string
+    try {
+      upstreamResp = await callVertex(JSON.stringify(upstreamBody))
+      respBody = await upstreamResp.text()
+    } catch (error) {
+      await refundRequest(adminSupabase, userId, bucket)
+      throw error
+    }
 
     if (!upstreamResp.ok) {
       console.error(`Vertex request failed (${upstreamResp.status}):`, respBody.slice(0, 500))
+      await refundRequest(adminSupabase, userId, bucket)
 
       // 402 (credito finito), 429 e 503 (capacita' del servizio) dicono tutti la stessa cosa a
       // chi ha lo schermo davanti: l'AI e' spenta, non e' colpa sua e non si sblocca a
@@ -326,15 +322,12 @@ serve(withCors(async (req) => {
         return jsonResponse({ error: 'upstream_capacity' }, 402)
       }
 
+      // Il corpo dell'errore di Vertex resta nei log: al client basta lo status.
       return jsonResponse({
         error: 'upstream_error',
         status: upstreamResp.status,
-        details: respBody,
       }, 502)
     }
-
-    // 5. Count one successful request on the right bucket + feed the global token ledger.
-    await recordSuccessfulRequest(adminSupabase, userId, bucket)
 
     // 6. Return the upstream response with the authoritative usage embedded in the body
     // (vw_usage): gli header custom possono essere filtrati dai gateway, il body no.
@@ -348,7 +341,7 @@ serve(withCors(async (req) => {
       }
       parsed.vw_usage = {
         bucket,
-        requests_used: usedToday + 1,
+        requests_used: requestsUsed,
         daily_limit: dailyLimit,
         is_pro: isPro,
       }
@@ -362,7 +355,7 @@ serve(withCors(async (req) => {
       headers: {
         'Content-Type': 'application/json',
         'X-AI-Bucket': bucket,
-        'X-AI-Requests-Used': String(usedToday + 1),
+        'X-AI-Requests-Used': String(requestsUsed),
         'X-AI-Daily-Limit': String(dailyLimit),
         'X-AI-Is-Pro': String(isPro),
       }

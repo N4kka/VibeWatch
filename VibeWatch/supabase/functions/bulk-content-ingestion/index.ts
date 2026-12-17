@@ -22,7 +22,8 @@ const COUNTRY_TARGETS = [
 ]
 
 // YouTube API configuration
-const YOUTUBE_API_KEY = Deno.env.get('YOUTUBE_API_KEY') || 'AIzaSyCh_tkrvBEGW6ALRvkAN-LYx1B3Cly1160'
+// Solo dal secret: una chiave di riserva scritta qui finiva in un repo pubblico.
+const YOUTUBE_API_KEY = Deno.env.get('YOUTUBE_API_KEY') ?? ''
 const YOUTUBE_API_BASE = 'https://www.googleapis.com/youtube/v3'
 
 // Rate limiting delays
@@ -83,6 +84,14 @@ serve(async (req) => {
   // key. See _shared/cronAuth.ts.
   const unauthorized = rejectIfNotServiceCaller(req)
   if (unauthorized) return unauthorized
+
+  if (!YOUTUBE_API_KEY) {
+    console.error('[bulk-content-ingestion] YOUTUBE_API_KEY is not configured')
+    return new Response(JSON.stringify({ error: 'not_configured' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
 
   try {
     // Initialize Supabase client

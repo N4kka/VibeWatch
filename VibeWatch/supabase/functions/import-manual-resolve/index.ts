@@ -40,7 +40,9 @@ serve(withCors(async (req: Request) => {
   } catch (err) {
     const message = err instanceof Error ? (err.stack ?? err.message) : String(err)
     console.error(`[import-manual-resolve] eccezione non gestita: ${message}`)
-    return jsonResponse({ error: 'internal', detail: message.slice(0, 400) }, 500)
+    // Al chiamante il messaggio, non lo stack: i percorsi e le righe del codice restano nei log.
+    const reason = err instanceof Error ? err.message : String(err)
+    return jsonResponse({ error: 'internal', detail: reason.slice(0, 400) }, 500)
   }
 }))
 
