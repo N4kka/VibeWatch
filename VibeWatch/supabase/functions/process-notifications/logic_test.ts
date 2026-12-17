@@ -170,21 +170,51 @@ Deno.test('una serie porta a /show, non a /film', () => {
   assertEquals(webLink(payload, 'https://example.test'), 'https://example.test/show/1399')
 })
 
-Deno.test('le notifiche social vanno al feed, quelle senza media alla home', () => {
+Deno.test('like e commenti aprono il post, i follower e i digest la inbox', () => {
+  const post = '3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b'
   const liked = payloadForNotification(
-    row({ notification_type: 'activity_liked', media_id: null, media_type: null }),
+    row({
+      notification_type: 'activity_liked',
+      media_id: null,
+      media_type: null,
+      thread_id: `social:${post.toUpperCase()}`,
+    }),
     'en'
   )
-  assertEquals(webLink(liked, 'https://example.test'), 'https://example.test/social')
+  assertEquals(webLink(liked, 'https://example.test'), `https://example.test/social?post=${post}`)
 
+  const commented = payloadForNotification(
+    row({ notification_type: 'activity_commented', thread_id: `social:${post}` }),
+    'en'
+  )
+  assertEquals(webLink(commented, 'https://example.test'), `https://example.test/social?post=${post}`)
+
+  // Senza un thread riconoscibile non si inventa un post.
+  const unknown = payloadForNotification(
+    row({ notification_type: 'activity_liked', thread_id: 'social:not-a-uuid' }),
+    'en'
+  )
+  assertEquals(webLink(unknown, 'https://example.test'), 'https://example.test/notifications')
+
+  const follower = payloadForNotification(row({ notification_type: 'new_follower' }), 'en')
+  assertEquals(webLink(follower, 'https://example.test'), 'https://example.test/notifications')
+
+  const digest = digestPayload('user-1', [row(), row({ id: 'row-2' })], 'en')
+  assertEquals(webLink(digest, 'https://example.test'), 'https://example.test/notifications')
+})
+
+Deno.test('streak e import vanno alla loro schermata', () => {
   const streak = payloadForNotification(
     row({ notification_type: 'streak_reminder', media_id: null, media_type: null }),
     'en'
   )
   assertEquals(webLink(streak, 'https://example.test'), 'https://example.test/gamification')
 
-  const digest = digestPayload('user-1', [row(), row({ id: 'row-2' })], 'en')
-  assertEquals(webLink(digest, 'https://example.test'), 'https://example.test/discover')
+  const imported = payloadForNotification(
+    row({ notification_type: 'import_done', media_id: null, media_type: null }),
+    'en'
+  )
+  assertEquals(webLink(imported, 'https://example.test'), 'https://example.test/import')
 })
 
 Deno.test('un media_type sconosciuto non inventa una rotta', () => {

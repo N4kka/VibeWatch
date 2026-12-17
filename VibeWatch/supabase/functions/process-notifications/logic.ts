@@ -192,12 +192,22 @@ export const WEB_APP_ORIGIN = 'https://vibewatchapp.com'
  * un indovinello: un percorso sbagliato non fallisce, apre la pagina "qui non c'e' niente".
  *
  * Quando la notifica non ha un media (digest, streak, social) si va sulla schermata che la
- * riguarda, mai su uno dei titoli accorpati scelto a caso.
+ * riguarda (digest e follower: la inbox; like e commenti: il post), mai su uno dei titoli accorpati scelto a caso.
  */
 export function webLink(payload: PushPayload, origin: string = WEB_APP_ORIGIN): string {
   const type = payload.notificationType
 
-  if (SOCIAL_TYPES.has(type)) return `${origin}/social`
+  // Un digest non nomina nessun item: apre la inbox, dove stanno tutti quelli accorpati.
+  if (payload.destination === 'inbox') return `${origin}/notifications`
+  if (type === 'activity_liked' || type === 'activity_commented') {
+    // Il thread di un like o di un commento e' `social:<activity_id>`. Il commento preciso
+    // non viaggia nel payload: il sito apre il post e il resto sta nella inbox.
+    const post = /^social:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
+      .exec(payload.threadId)
+    return post ? `${origin}/social?post=${post[1].toLowerCase()}` : `${origin}/notifications`
+  }
+  // Un nuovo follower non ha un post: l'item sta nella inbox.
+  if (SOCIAL_TYPES.has(type)) return `${origin}/notifications`
   if (type === 'streak_reminder') return `${origin}/gamification`
   if (type === 'import_done') return `${origin}/import`
 
