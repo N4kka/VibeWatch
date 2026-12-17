@@ -480,6 +480,7 @@
 "settings.deleteAccountFinalTitle" = "アカウントを完全に削除";
 "settings.deleteAccountFinalMessage" = "本当に削除しますか？ この操作は取り消せません。";
 "settings.deleteAccountError" = "現在アカウントを削除できません。";
+"settings.deleteAccountReauthRequired" = "安全のため、一度サインアウトして再度サインインし、15分以内にもう一度お試しください。";
 "settings.deleteAccountSuccess" = "アカウントを削除しました。";
 "settings.deleteAccountDeleting" = "削除中…";
 

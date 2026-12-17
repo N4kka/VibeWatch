@@ -480,6 +480,7 @@
 "settings.deleteAccountFinalTitle" = "Delete account permanently";
 "settings.deleteAccountFinalMessage" = "Are you absolutely sure? This action cannot be undone.";
 "settings.deleteAccountError" = "Unable to delete account right now.";
+"settings.deleteAccountReauthRequired" = "For your security, sign out and sign in again, then try again within 15 minutes.";
 "settings.deleteAccountSuccess" = "Your account was deleted.";
 "settings.deleteAccountDeleting" = "Deleting...";
 

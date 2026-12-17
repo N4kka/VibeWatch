@@ -480,6 +480,7 @@
 "settings.deleteAccountFinalTitle" = "Slet konto permanent";
 "settings.deleteAccountFinalMessage" = "Er du helt sikker? Denne handling kan ikke fortrydes.";
 "settings.deleteAccountError" = "Kan ikke slette kontoen lige nu.";
+"settings.deleteAccountReauthRequired" = "Af sikkerhedshensyn skal du logge ud og ind igen og derefter prøve igen inden for 15 minutter.";
 "settings.deleteAccountSuccess" = "Din konto blev slettet.";
 "settings.deleteAccountDeleting" = "Sletter...";
 

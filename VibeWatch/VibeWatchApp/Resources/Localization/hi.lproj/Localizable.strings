@@ -480,6 +480,7 @@
 "settings.deleteAccountFinalTitle" = "खाता स्थायी रूप से हटाएँ";
 "settings.deleteAccountFinalMessage" = "क्या आप पूरी तरह निश्चित हैं? यह कार्रवाई वापस नहीं ली जा सकती।";
 "settings.deleteAccountError" = "अभी खाता हटाया नहीं जा सकता।";
+"settings.deleteAccountReauthRequired" = "सुरक्षा के लिए, साइन आउट करके फिर से साइन इन करें, फिर 15 मिनट के भीतर दोबारा कोशिश करें।";
 "settings.deleteAccountSuccess" = "आपका खाता हटा दिया गया।";
 "settings.deleteAccountDeleting" = "हटाया जा रहा है...";
 

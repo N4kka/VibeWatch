@@ -440,6 +440,7 @@
 "settings.deleteAccountFinalTitle" = "Hesabı kalıcı olarak sil";
 "settings.deleteAccountFinalMessage" = "Kesinlikle emin misin? Bu işlem geri alınamaz.";
 "settings.deleteAccountError" = "Hesap şu anda silinemiyor.";
+"settings.deleteAccountReauthRequired" = "Güvenliğin için çıkış yapıp yeniden giriş yap, ardından 15 dakika içinde tekrar dene.";
 "settings.deleteAccountSuccess" = "Hesabın silindi.";
 "settings.deleteAccountDeleting" = "Siliniyor...";
 

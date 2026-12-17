@@ -481,6 +481,7 @@
 "settings.deleteAccountFinalTitle" = "Elimina account definitivamente";
 "settings.deleteAccountFinalMessage" = "Sei assolutamente sicuro? Questa azione non può essere annullata.";
 "settings.deleteAccountError" = "Impossibile eliminare l'account al momento.";
+"settings.deleteAccountReauthRequired" = "Per sicurezza, esci e accedi di nuovo, poi riprova entro 15 minuti.";
 "settings.deleteAccountSuccess" = "Il tuo account è stato eliminato.";
 "settings.deleteAccountDeleting" = "Eliminazione...";
 

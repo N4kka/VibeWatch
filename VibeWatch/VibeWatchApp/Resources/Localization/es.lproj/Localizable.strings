@@ -481,6 +481,7 @@
 "settings.deleteAccountFinalTitle" = "Eliminar cuenta permanentemente";
 "settings.deleteAccountFinalMessage" = "¿Estás completamente seguro? Esta acción no se puede deshacer.";
 "settings.deleteAccountError" = "No se puede eliminar la cuenta en este momento.";
+"settings.deleteAccountReauthRequired" = "Por seguridad, cierra sesión, vuelve a iniciarla e inténtalo de nuevo en los próximos 15 minutos.";
 "settings.deleteAccountSuccess" = "Tu cuenta ha sido eliminada.";
 "settings.deleteAccountDeleting" = "Eliminando...";
 

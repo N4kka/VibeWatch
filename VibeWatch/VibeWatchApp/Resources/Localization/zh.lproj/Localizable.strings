@@ -437,6 +437,7 @@
 "settings.deleteAccountFinalTitle" = "永久删除账号";
 "settings.deleteAccountFinalMessage" = "你确定吗？此操作无法撤销。";
 "settings.deleteAccountError" = "当前无法删除账号。";
+"settings.deleteAccountReauthRequired" = "为了安全，请退出并重新登录，然后在 15 分钟内重试。";
 "settings.deleteAccountSuccess" = "你的账号已被删除。";
 "settings.deleteAccountDeleting" = "正在删除…";
 

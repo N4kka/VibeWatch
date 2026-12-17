@@ -480,6 +480,7 @@
 "settings.deleteAccountFinalTitle" = "계정 영구 삭제";
 "settings.deleteAccountFinalMessage" = "정말 확실한가요? 이 작업은 되돌릴 수 없습니다.";
 "settings.deleteAccountError" = "지금은 계정을 삭제할 수 없습니다.";
+"settings.deleteAccountReauthRequired" = "보안을 위해 로그아웃한 후 다시 로그인하고 15분 이내에 다시 시도하세요.";
 "settings.deleteAccountSuccess" = "계정이 삭제되었습니다.";
 "settings.deleteAccountDeleting" = "삭제 중...";
 

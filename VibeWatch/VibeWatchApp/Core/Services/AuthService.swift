@@ -1132,8 +1132,14 @@ class AuthService: AuthServiceProtocol {
         request.httpMethod = "POST"
         request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
 
-        let (_, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: request)
         if let httpResponse = response as? HTTPURLResponse {
+            // The server only deletes after a recent sign-in (last 15 minutes).
+            if httpResponse.statusCode == 403,
+               let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               body["error"] as? String == "reauth_required" {
+                throw AppAuthError.reauthenticationRequired
+            }
             guard 200..<300 ~= httpResponse.statusCode else {
                 Logger.error("[Auth] Account deletion failed with status: \(httpResponse.statusCode)")
                 throw AppAuthError.accountDeletionFailed
@@ -1535,6 +1541,7 @@ enum AppAuthError: LocalizedError {
     case passwordResetFailed
     case passwordUpdateFailed
     case accountDeletionFailed
+    case reauthenticationRequired
     case custom(String)
 
     var errorDescription: String? {
@@ -1559,6 +1566,8 @@ enum AppAuthError: LocalizedError {
             return "auth.error.passwordUpdateFailed".localized
         case .accountDeletionFailed:
             return "auth.error.accountDeletionFailed".localized
+        case .reauthenticationRequired:
+            return "settings.deleteAccountReauthRequired".localized
         case .custom(let message):
             return message
         }

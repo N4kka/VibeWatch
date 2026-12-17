@@ -440,6 +440,7 @@
 "settings.deleteAccountFinalTitle" = "Ta bort konto permanent";
 "settings.deleteAccountFinalMessage" = "Är du helt säker? Den här åtgärden kan inte ångras.";
 "settings.deleteAccountError" = "Det gick inte att ta bort kontot just nu.";
+"settings.deleteAccountReauthRequired" = "Av säkerhetsskäl behöver du logga ut och in igen och sedan försöka igen inom 15 minuter.";
 "settings.deleteAccountSuccess" = "Ditt konto har tagits bort.";
 "settings.deleteAccountDeleting" = "Tar bort...";
 
